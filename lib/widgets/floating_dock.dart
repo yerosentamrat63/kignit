@@ -1,0 +1,170 @@
+import 'package:flutter/material.dart';
+
+import '../l10n/app_strings.dart';
+import '../theme/kignit_theme.dart';
+
+enum KignitTab { detector, scales, tuner, history }
+
+class FloatingDock extends StatelessWidget {
+  const FloatingDock({
+    super.key,
+    required this.activeTab,
+    required this.onSelect,
+    required this.strings,
+  });
+
+  final KignitTab activeTab;
+  final ValueChanged<KignitTab> onSelect;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.kignit;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    final items = [
+      (KignitTab.detector, strings.navDetector),
+      (KignitTab.scales, strings.navScales),
+      (KignitTab.tuner, strings.navTuner),
+      (KignitTab.history, strings.navHistory),
+    ];
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
+      child: Container(
+        height: 64,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: c.dockBg,
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(color: c.dockLine, width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: c.shadow,
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: items.map((item) {
+            final tab = item.$1;
+            final label = item.$2;
+            final isActive = tab == activeTab;
+
+            return Semantics(
+              label: label,
+              button: true,
+              selected: isActive,
+              child: GestureDetector(
+                onTap: () => onSelect(tab),
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                height: 48,
+                constraints: const BoxConstraints(minWidth: 48),
+                padding: isActive
+                    ? const EdgeInsets.fromLTRB(14, 0, 18, 0)
+                    : const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: isActive ? c.dockActive : Colors.transparent,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CustomPaint(
+                      size: const Size.square(24),
+                      painter: _DockIconPainter(
+                        tab: tab,
+                        color: isActive
+                            ? const Color(0xFF11120D)
+                            : c.dockInactive,
+                      ),
+                    ),
+                    if (isActive) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        label,
+                        style: KignitTheme.display(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF11120D),
+                          letterSpacing: strings.isAmharic ? -0.1 : -0.14,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockIconPainter extends CustomPainter {
+  _DockIconPainter({required this.tab, required this.color});
+
+  final KignitTab tab;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    switch (tab) {
+      case KignitTab.detector:
+        final stem = Path()
+          ..moveTo(9 * s, 18 * s)
+          ..lineTo(9 * s, 5 * s)
+          ..lineTo(20 * s, 3 * s)
+          ..lineTo(20 * s, 16 * s);
+        canvas.drawPath(stem, paint);
+        canvas.drawCircle(Offset(6 * s, 18 * s), 3 * s, paint);
+        canvas.drawCircle(Offset(17 * s, 16 * s), 3 * s, paint);
+        break;
+      case KignitTab.scales:
+        final steps = Path()
+          ..moveTo(3 * s, 20 * s)
+          ..lineTo(7 * s, 20 * s)
+          ..lineTo(7 * s, 16 * s)
+          ..lineTo(11 * s, 16 * s)
+          ..lineTo(11 * s, 12 * s)
+          ..lineTo(15 * s, 12 * s)
+          ..lineTo(15 * s, 8 * s)
+          ..lineTo(19 * s, 8 * s)
+          ..lineTo(19 * s, 4 * s);
+        canvas.drawPath(steps, paint);
+        break;
+      case KignitTab.tuner:
+        canvas.drawCircle(Offset(12 * s, 12 * s), 9 * s, paint);
+        canvas.drawCircle(Offset(12 * s, 12 * s), 2.5 * s, paint);
+        break;
+      case KignitTab.history:
+        canvas.drawCircle(Offset(12 * s, 12 * s), 9 * s, paint);
+        final hands = Path()
+          ..moveTo(12 * s, 7 * s)
+          ..lineTo(12 * s, 12 * s)
+          ..lineTo(15 * s, 14 * s);
+        canvas.drawPath(hands, paint);
+        break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DockIconPainter oldDelegate) =>
+      oldDelegate.tab != tab || oldDelegate.color != color;
+}
