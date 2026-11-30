@@ -50,12 +50,18 @@ class DetectorScreen extends StatefulWidget {
     required this.audioInput,
     required this.historyStore,
     required this.onOpenLanguage,
+    this.globeKey,
+    this.ringKey,
+    this.actionsKey,
   });
 
   final AppStrings strings;
   final AudioInputService audioInput;
   final HistoryStore historyStore;
   final VoidCallback onOpenLanguage;
+  final Key? globeKey;
+  final Key? ringKey;
+  final Key? actionsKey;
 
   @override
   State<DetectorScreen> createState() => _DetectorScreenState();
@@ -358,6 +364,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
           isAmharic: s.isAmharic,
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
+          globeKey: widget.globeKey,
         ),
         const SizedBox(height: 12),
 
@@ -365,12 +372,15 @@ class _DetectorScreenState extends State<DetectorScreen> {
             _status == DetectorStatus.recording ||
             _status == DetectorStatus.error) ...[
           Center(
-            child: NoteRingWidget(
-              pitchNames: s.pitchNames,
-              activeMatch: _matches.isNotEmpty ? _matches.first : null,
-              histogram: _histogram,
-              liveLevel: _liveLevel,
-              isRecording: _status == DetectorStatus.recording,
+            child: Container(
+              key: widget.ringKey,
+              child: NoteRingWidget(
+                pitchNames: s.pitchNames,
+                activeMatch: _matches.isNotEmpty ? _matches.first : null,
+                histogram: _histogram,
+                liveLevel: _liveLevel,
+                isRecording: _status == DetectorStatus.recording,
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -378,97 +388,103 @@ class _DetectorScreenState extends State<DetectorScreen> {
           const SizedBox(height: 12),
 
         // Primary Action Buttons
-        if (_status != DetectorStatus.recording)
-          SizedBox(
-            height: 56,
-            child: ElevatedButton.icon(
-              onPressed: _status == DetectorStatus.analyzing ||
-                      _status == DetectorStatus.loading
-                  ? null
-                  : _startRecording,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: c.acc,
-                foregroundColor: c.onAcc,
-                disabledBackgroundColor: c.acc.withValues(alpha: 0.4),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
+        Column(
+          key: widget.actionsKey,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_status != DetectorStatus.recording)
+              SizedBox(
+                height: 56,
+                child: ElevatedButton.icon(
+                  onPressed: _status == DetectorStatus.analyzing ||
+                          _status == DetectorStatus.loading
+                      ? null
+                      : _startRecording,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: c.acc,
+                    foregroundColor: c.onAcc,
+                    disabledBackgroundColor: c.acc.withValues(alpha: 0.4),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                  icon: const Icon(Icons.mic_none_rounded, size: 22),
+                  label: Text(
+                    s.listenBtn,
+                    style: KignitTheme.display(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: c.onAcc,
+                      letterSpacing: -0.17,
+                    ),
+                  ),
+                ),
+              )
+            else
+              SizedBox(
+                height: 56,
+                child: ElevatedButton.icon(
+                  onPressed: _stopRecording,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: c.dangerFg,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                  icon: const Icon(Icons.stop_rounded, size: 22),
+                  label: Text(
+                    s.stopAnalyzeBtn(_elapsed),
+                    style: KignitTheme.display(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      letterSpacing: -0.17,
+                    ),
+                  ),
                 ),
               ),
-              icon: const Icon(Icons.mic_none_rounded, size: 22),
-              label: Text(
-                s.listenBtn,
-                style: KignitTheme.display(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: c.onAcc,
-                  letterSpacing: -0.17,
-                ),
-              ),
-            ),
-          )
-        else
-          SizedBox(
-            height: 56,
-            child: ElevatedButton.icon(
-              onPressed: _stopRecording,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: c.dangerFg,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                ),
-              ),
-              icon: const Icon(Icons.stop_rounded, size: 22),
-              label: Text(
-                s.stopAnalyzeBtn(_elapsed),
-                style: KignitTheme.display(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                  letterSpacing: -0.17,
-                ),
-              ),
-            ),
-          ),
 
-        if (_status != DetectorStatus.cropping &&
-            _status != DetectorStatus.loading) ...[
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 56,
-            child: OutlinedButton.icon(
-              onPressed: _status == DetectorStatus.recording ||
-                      _status == DetectorStatus.analyzing
-                  ? null
-                  : _pickAndLoadFile,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: c.ink,
-                disabledForegroundColor: c.mute.withValues(alpha: 0.5),
-                side: BorderSide(
-                  color: _status == DetectorStatus.recording
-                      ? c.acc.withValues(alpha: 0.35)
-                      : c.acc,
-                  width: 1.5,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
+            if (_status != DetectorStatus.cropping &&
+                _status != DetectorStatus.loading) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 56,
+                child: OutlinedButton.icon(
+                  onPressed: _status == DetectorStatus.recording ||
+                          _status == DetectorStatus.analyzing
+                      ? null
+                      : _pickAndLoadFile,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.ink,
+                    disabledForegroundColor: c.mute.withValues(alpha: 0.5),
+                    side: BorderSide(
+                      color: _status == DetectorStatus.recording
+                          ? c.acc.withValues(alpha: 0.35)
+                          : c.acc,
+                      width: 1.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                  icon: const Icon(Icons.upload_rounded, size: 22),
+                  label: Text(
+                    s.uploadBtn,
+                    style: KignitTheme.display(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: _status == DetectorStatus.recording ? c.mute : c.ink,
+                      letterSpacing: -0.17,
+                    ),
+                  ),
                 ),
               ),
-              icon: const Icon(Icons.upload_rounded, size: 22),
-              label: Text(
-                s.uploadBtn,
-                style: KignitTheme.display(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: _status == DetectorStatus.recording ? c.mute : c.ink,
-                  letterSpacing: -0.17,
-                ),
-              ),
-            ),
-          ),
-        ],
+            ],
+          ],
+        ),
 
         if (_status == DetectorStatus.idle ||
             _status == DetectorStatus.done ||

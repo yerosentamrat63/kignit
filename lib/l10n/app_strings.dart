@@ -140,4 +140,115 @@ class AppStrings {
   String get lightModeLabel => isAmharic ? 'ብርሃን' : 'Light';
   String get darkModeLabel => isAmharic ? 'ጨለማ' : 'Dark';
   String get backLabel => isAmharic ? 'ተመለስ' : 'Back';
+
+  // Onboarding
+  String get onboardingSkip => isAmharic ? 'ዝለል' : 'Skip';
+  String get onboardingNext => isAmharic ? 'ቀጥል' : 'Next';
+  String get onboardingStart => isAmharic ? 'ጀምር' : 'Get started';
+  List<({String title, String body})> get onboardingSlides => isAmharic
+      ? const [
+          (
+            title: 'ቅኝቱን ያዳምጡ',
+            body:
+                'መዝሙር ያጫውቱ ወይም ይስቀሉ፤ ትዝታ፣ ባቲ፣ አምባሰል ወይም አንቺሆዬ መሆኑን እንለያለን።',
+          ),
+          (
+            title: 'በጆሮ ይቃኙ',
+            body:
+                'ክሮማቲክ መቃኛው እያንዳንዱ ድምፅ ምን ያህል ከፍ ወይም ዝቅ እንዳለ በሴንት ያሳያል።',
+          ),
+          (
+            title: 'ቅኝቶችን ይወቁ',
+            body:
+                'ዋና ድምፅ ይምረጡ፤ የእያንዳንዱን ቅኝት ድምፆች በአንድ ንክኪ ይመልከቱ።',
+          ),
+        ]
+      : const [
+          (
+            title: 'Hear the kignit',
+            body:
+                "Play or upload a mezmur and we'll name its scale: Tizita, Bati, Ambassel or Anchihoye.",
+          ),
+          (
+            title: 'Tune by ear',
+            body:
+                'The chromatic tuner shows how sharp or flat each note is, measured in cents.',
+          ),
+          (
+            title: 'Learn the scales',
+            body:
+                'Pick a tonic and see the notes of every kignit in one tap.',
+          ),
+        ];
+
+  // Coach Marks shared
+  String get coachSkip => isAmharic ? 'ዝለል' : 'Skip';
+  String get coachNext => isAmharic ? 'ቀጥል' : 'Next';
+  String get coachGotIt => isAmharic ? 'ገባኝ' : 'Got it';
+  String get coachDockTitle => isAmharic ? 'ሁሉም በእጅዎ' : 'Everything in reach';
+  String get coachLangTitle => isAmharic ? 'ቋንቋ ይቀይሩ' : 'Switch language';
+  String get coachLangBody => isAmharic
+      ? 'የመተግበሪያውን ቋንቋ በማንኛውም ጊዜ መቀየር ይችላሉ።'
+      : 'Change the app language any time.';
+
+  ({String name, String desc}) get dockSummaryDetector => isAmharic
+      ? (name: 'ፈላጊ', desc: 'የመዝሙሩን ቅኝት ይለዩ')
+      : (name: 'Detector', desc: 'Find the kignit of a mezmur');
+  ({String name, String desc}) get dockSummaryScales => isAmharic
+      ? (name: 'ቅኝቶች', desc: 'ሁሉንም ቅኝቶች በዋና ድምፅ ይመልከቱ')
+      : (name: 'Scales', desc: 'Browse every kignit by tonic');
+  ({String name, String desc}) get dockSummaryTuner => isAmharic
+      ? (name: 'መቃኛ', desc: 'ማንኛውንም ድምፅ በሴንት ይለኩ')
+      : (name: 'Tuner', desc: 'Check any pitch in cents');
+  ({String name, String desc}) get dockSummaryHistory => isAmharic
+      ? (name: 'ታሪክ', desc: 'ያለፉ ውጤቶችን ይከልሱ')
+      : (name: 'History', desc: 'Revisit past detections');
+
+  // Coach Marks: Detector
+  String get coachDetRingTitle =>
+      isAmharic ? 'ቅኝቱን ይመልከቱ' : 'See the scale';
+  String get coachDetRingBody => isAmharic
+      ? 'ቀለበቱ የተገኘውን ቅኝት አምስት ድምፆች ያበራል።'
+      : 'The ring lights the five notes of the detected kignit.';
+  String get coachDetActionTitle =>
+      isAmharic ? 'መዝሙር ይለዩ' : 'Detect a mezmur';
+  String get coachDetActionBody => isAmharic
+      ? 'በማይክሮፎን ያዳምጡ ወይም የድምፅ ፋይል ይስቀሉ።'
+      : 'Listen through the microphone, or upload an audio file.';
+
+  // Coach Marks: Scales
+  String get coachRefTonicTitle =>
+      isAmharic ? 'ዋና ድምፅ ይምረጡ' : 'Pick a tonic';
+  String get coachRefTonicBody => isAmharic
+      ? 'ዝርዝሩን ከፍተው መነሻ ድምፅ ይምረጡ።'
+      : 'Open the dropdown and choose the starting note.';
+  String get coachRefScaleTitle =>
+      isAmharic ? 'ቅኝቱን ያንብቡ' : 'Read the scale';
+  String get coachRefScaleBody => isAmharic
+      ? 'ክብ ምልክቶቹ ድምፆቹን፣ መስመሩ ደግሞ በመካከላቸው ያሉትን ርቀቶች ያሳያሉ።'
+      : 'The pills show the notes; the strip shows the steps between them.';
+
+  // Coach Marks: Tuner
+  String get coachTunGaugeTitle =>
+      isAmharic ? 'ጠቋሚውን ያንብቡ' : 'Read the needle';
+  String get coachTunGaugeBody => isAmharic
+      ? 'ድምፁ ከትክክለኛው ምን ያህል እንደራቀ ያሳያል። መሃል ማለት ትክክል ነው።'
+      : 'It shows how far a note is from perfect pitch. Centre means in tune.';
+  String get coachTunStartTitle =>
+      isAmharic ? 'መቃኛውን ይጀምሩ' : 'Start the tuner';
+  String get coachTunStartBody => isAmharic
+      ? 'አንድ ጊዜ ነክተው ድምፅ ያሰሙ ወይም ይዘምሩ።'
+      : 'Tap once and play or sing a note.';
+
+  // Coach Marks: History
+  String get coachHisRowTitle =>
+      isAmharic ? 'ውጤት ይክፈቱ' : 'Open a result';
+  String get coachHisRowBody => isAmharic
+      ? 'ማንኛውንም መዝገብ ነክተው ሙሉ የቅኝት ዝርዝሩን ይመልከቱ።'
+      : 'Tap any entry to see its full list of matching scales.';
+  String get coachHisClearTitle =>
+      isAmharic ? 'ሁሉንም ያጽዱ' : 'Clear everything';
+  String get coachHisClearBody => isAmharic
+      ? 'የተቀመጡ ውጤቶችን በአንድ ጊዜ ያስወግዱ።'
+      : 'Remove all saved detections at once.';
 }

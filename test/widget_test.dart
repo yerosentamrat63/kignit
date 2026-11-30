@@ -49,13 +49,26 @@ void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
   Future<({SettingsStore settings, HistoryStore history, FakeAudioInputService audio})>
-      pumpApp(WidgetTester tester) async {
+      pumpApp(
+    WidgetTester tester, {
+    bool skipGuides = true,
+  }) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(
+      skipGuides
+          ? {
+              'kignit-onboarding-seen': true,
+              'kignit-coach-detector': true,
+              'kignit-coach-scales': true,
+              'kignit-coach-tuner': true,
+              'kignit-coach-history': true,
+            }
+          : {},
+    );
     final settings = SettingsStore();
     final history = HistoryStore();
     final audio = FakeAudioInputService();
@@ -69,7 +82,13 @@ void main() {
         audioInputService: audio,
       ),
     );
-    await tester.pumpAndSettle();
+    if (skipGuides) {
+      await tester.pumpAndSettle();
+    } else {
+      // Onboarding slide 0 has a repeating animation; pump a single frame.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     return (settings: settings, history: history, audio: audio);
   }
 
@@ -261,5 +280,76 @@ void main() {
     }
     expect(find.text('Detected Kignit'), findsOneWidget);
     expect(find.text('← Adjust segment'), findsOneWidget);
+  });
+
+  testWidgets('First-launch Onboarding and per-tab Coach Marks flow',
+      (tester) async {
+    final ctx = await pumpApp(tester, skipGuides: false);
+
+    // Slide 0: Hear the kignit (animated lyre)
+    expect(find.text('Hear the kignit'), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
+
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Slide 1: Tune by ear
+    expect(find.text('Tune by ear'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Slide 2: Learn the scales -> Get started
+    expect(find.text('Learn the scales'), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
+    await tester.tap(find.text('Get started'));
+    await tester.pumpAndSettle();
+    expect(ctx.settings.onboardingSeen, isTrue);
+
+    // Detector Coach Marks (4 steps)
+    expect(find.text('1 / 4'), findsOneWidget);
+    expect(find.text('See the scale'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 / 4'), findsOneWidget);
+    expect(find.text('Detect a mezmur'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 / 4'), findsOneWidget);
+    expect(find.text('Everything in reach'), findsOneWidget);
+    expect(find.text('Browse every kignit by tonic'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('4 / 4'), findsOneWidget);
+    expect(find.text('Switch language'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    expect(ctx.settings.isCoachSeen('detector'), isTrue);
+    expect(find.text('4 / 4'), findsNothing);
+
+    // Scales Coach Marks -> Skip
+    await tester.tap(find.bySemanticsLabel('Scales'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pick a tonic'), findsOneWidget);
+    await tester.tap(find.text('SKIP'));
+    await tester.pumpAndSettle();
+    expect(ctx.settings.isCoachSeen('scales'), isTrue);
+
+    // Tuner Coach Marks -> Skip
+    await tester.tap(find.bySemanticsLabel('Tuner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Read the needle'), findsOneWidget);
+    await tester.tap(find.text('SKIP'));
+    await tester.pumpAndSettle();
+    expect(ctx.settings.isCoachSeen('tuner'), isTrue);
+
+    // History Coach Marks only appear when there is at least 1 entry
+    await tester.tap(find.bySemanticsLabel('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open a result'), findsNothing);
   });
 }

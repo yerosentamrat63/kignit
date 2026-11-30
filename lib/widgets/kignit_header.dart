@@ -15,6 +15,7 @@ class KignitHeader extends StatelessWidget {
     required this.isAmharic,
     required this.onLanguageTap,
     required this.langSemanticLabel,
+    this.globeKey,
   });
 
   final bool showBrand;
@@ -26,6 +27,7 @@ class KignitHeader extends StatelessWidget {
   final bool isAmharic;
   final VoidCallback onLanguageTap;
   final String langSemanticLabel;
+  final Key? globeKey;
 
   @override
   Widget build(BuildContext context) {
@@ -67,10 +69,11 @@ class KignitHeader extends StatelessWidget {
                   ),
                 ),
               Semantics(
+                key: const Key('lang-button'),
                 button: true,
                 label: langSemanticLabel,
                 child: Material(
-                  key: const Key('lang-button'),
+                  key: globeKey,
                   color: c.card,
                   shape: CircleBorder(
                     side: BorderSide(color: c.line, width: 1),
@@ -84,7 +87,7 @@ class KignitHeader extends StatelessWidget {
                       child: Center(
                         child: CustomPaint(
                           size: const Size.square(22),
-                          painter: _GlobePainter(c.ink),
+                          painter: GlobeIconPainter(c.ink),
                         ),
                       ),
                     ),
@@ -130,8 +133,8 @@ class KignitHeader extends StatelessWidget {
   }
 }
 
-class _GlobePainter extends CustomPainter {
-  _GlobePainter(this.color);
+class GlobeIconPainter extends CustomPainter {
+  GlobeIconPainter(this.color);
 
   final Color color;
 
@@ -160,6 +163,6 @@ class _GlobePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GlobePainter oldDelegate) =>
+  bool shouldRepaint(covariant GlobeIconPainter oldDelegate) =>
       oldDelegate.color != color;
 }

@@ -13,12 +13,18 @@ class HistoryScreen extends StatefulWidget {
     required this.historyStore,
     required this.onGoToDetector,
     required this.onOpenLanguage,
+    this.globeKey,
+    this.clearKey,
+    this.firstRowKey,
   });
 
   final AppStrings strings;
   final HistoryStore historyStore;
   final VoidCallback onGoToDetector;
   final VoidCallback onOpenLanguage;
+  final Key? globeKey;
+  final Key? clearKey;
+  final Key? firstRowKey;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -89,6 +95,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           isAmharic: s.isAmharic,
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
+          globeKey: widget.globeKey,
         ),
         const SizedBox(height: 22),
 
@@ -162,6 +169,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
               ),
               SizedBox(
+                key: widget.clearKey,
                 height: 44,
                 child: OutlinedButton(
                   onPressed: () {
@@ -190,43 +198,53 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
           ),
 
-          for (final group in grouped.entries) ...[
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
-              child: Text(
-                group.key.toUpperCase(),
-                style: KignitTheme.mono(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: c.mute,
-                  letterSpacing: 1.47,
-                ),
-              ),
-            ),
-            for (var i = 0; i < group.value.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              _HistoryRowCard(
-                entry: group.value[i],
-                expanded: _expandedId == group.value[i].id,
-                formattedTime: _formatTime(group.value[i].timestamp),
-                formattedDuration: _formatDuration(group.value[i].duration),
-                strings: s,
-                onToggle: () {
-                  final id = group.value[i].id;
-                  setState(() {
-                    _expandedId = _expandedId == id ? null : id;
-                  });
-                },
-                onDelete: () {
-                  final id = group.value[i].id;
-                  if (_expandedId == id) {
-                    setState(() => _expandedId = null);
-                  }
-                  widget.historyStore.deleteEntry(id);
-                },
-              ),
-            ],
+          for (var groupIdx = 0; groupIdx < grouped.entries.length; groupIdx++) ...[
+            () {
+              final group = grouped.entries.elementAt(groupIdx);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 20),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      group.key.toUpperCase(),
+                      style: KignitTheme.mono(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: c.mute,
+                        letterSpacing: 1.47,
+                      ),
+                    ),
+                  ),
+                  for (var i = 0; i < group.value.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    _HistoryRowCard(
+                      key: groupIdx == 0 && i == 0 ? widget.firstRowKey : null,
+                      entry: group.value[i],
+                      expanded: _expandedId == group.value[i].id,
+                      formattedTime: _formatTime(group.value[i].timestamp),
+                      formattedDuration:
+                          _formatDuration(group.value[i].duration),
+                      strings: s,
+                      onToggle: () {
+                        final id = group.value[i].id;
+                        setState(() {
+                          _expandedId = _expandedId == id ? null : id;
+                        });
+                      },
+                      onDelete: () {
+                        final id = group.value[i].id;
+                        if (_expandedId == id) {
+                          setState(() => _expandedId = null);
+                        }
+                        widget.historyStore.deleteEntry(id);
+                      },
+                    ),
+                  ],
+                ],
+              );
+            }(),
           ],
         ],
       ],
@@ -236,6 +254,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
 class _HistoryRowCard extends StatelessWidget {
   const _HistoryRowCard({
+    super.key,
     required this.entry,
     required this.expanded,
     required this.formattedTime,

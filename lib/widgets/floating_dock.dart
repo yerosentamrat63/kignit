@@ -11,11 +11,13 @@ class FloatingDock extends StatelessWidget {
     required this.activeTab,
     required this.onSelect,
     required this.strings,
+    this.dockKey,
   });
 
   final KignitTab activeTab;
   final ValueChanged<KignitTab> onSelect;
   final AppStrings strings;
+  final Key? dockKey;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +34,7 @@ class FloatingDock extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
       child: Container(
+        key: dockKey,
         height: 64,
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(

@@ -10,10 +10,16 @@ class ReferenceScreen extends StatefulWidget {
     super.key,
     required this.strings,
     required this.onOpenLanguage,
+    this.globeKey,
+    this.tonicKey,
+    this.scaleCardKey,
   });
 
   final AppStrings strings;
   final VoidCallback onOpenLanguage;
+  final Key? globeKey;
+  final Key? tonicKey;
+  final Key? scaleCardKey;
 
   @override
   State<ReferenceScreen> createState() => _ReferenceScreenState();
@@ -45,11 +51,13 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           isAmharic: s.isAmharic,
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
+          globeKey: widget.globeKey,
         ),
         const SizedBox(height: 22),
 
         // Collapsible Tonic selector matching Reference.dc.html
         Material(
+          key: widget.tonicKey,
           color: c.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
@@ -162,6 +170,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         for (var i = 0; i < kignits.length; i++) ...[
           if (i > 0) const SizedBox(height: 12),
           _KignitReferenceCard(
+            key: i == 0 ? widget.scaleCardKey : null,
             template: kignits[i],
             tonic: _tonic,
             strings: s,
@@ -187,6 +196,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
 
 class _KignitReferenceCard extends StatelessWidget {
   const _KignitReferenceCard({
+    super.key,
     required this.template,
     required this.tonic,
     required this.strings,

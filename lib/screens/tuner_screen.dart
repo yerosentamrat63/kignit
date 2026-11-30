@@ -16,11 +16,17 @@ class TunerScreen extends StatefulWidget {
     required this.strings,
     required this.audioInput,
     required this.onOpenLanguage,
+    this.globeKey,
+    this.gaugeKey,
+    this.startKey,
   });
 
   final AppStrings strings;
   final AudioInputService audioInput;
   final VoidCallback onOpenLanguage;
+  final Key? globeKey;
+  final Key? gaugeKey;
+  final Key? startKey;
 
   @override
   State<TunerScreen> createState() => _TunerScreenState();
@@ -173,6 +179,7 @@ class _TunerScreenState extends State<TunerScreen>
           isAmharic: s.isAmharic,
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
+          globeKey: widget.globeKey,
         ),
         const SizedBox(height: 26),
         Container(
@@ -184,16 +191,20 @@ class _TunerScreenState extends State<TunerScreen>
           ),
           child: Column(
             children: [
-              TunerGauge(
-                active: _active,
-                note: displayedNote,
-                octave: _octave,
-                cents: _cents,
-                smoothCents: _smoothCents,
+              Container(
+                key: widget.gaugeKey,
+                child: TunerGauge(
+                  active: _active,
+                  note: displayedNote,
+                  octave: _octave,
+                  cents: _cents,
+                  smoothCents: _smoothCents,
+                ),
               ),
               if (!_active) ...[
                 const SizedBox(height: 22),
                 SizedBox(
+                  key: widget.startKey,
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton.icon(

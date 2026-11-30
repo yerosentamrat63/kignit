@@ -6,30 +6,36 @@ enum AppLanguage { en, am }
 class SettingsStore extends ChangeNotifier {
   static const _langKey = 'kignit-lang';
   static const _themeKey = 'kignit-theme';
+  static const _onboardingKey = 'kignit-onboarding-seen';
+  static String _coachKey(String tabName) => 'kignit-coach-$tabName';
 
   AppLanguage _language = AppLanguage.en;
   ThemeMode _themeMode = ThemeMode.light;
+  bool _onboardingSeen = false;
+  final Set<String> _seenCoaches = {};
 
   AppLanguage get language => _language;
   bool get isAmharic => _language == AppLanguage.am;
   ThemeMode get themeMode => _themeMode;
   bool get isDark => _themeMode == ThemeMode.dark;
+  bool get onboardingSeen => _onboardingSeen;
+
+  bool isCoachSeen(String tabName) => _seenCoaches.contains(tabName);
 
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final langStr = prefs.getString(_langKey);
-      if (langStr == 'am') {
-        _language = AppLanguage.am;
-      } else {
-        _language = AppLanguage.en;
-      }
+      _language = langStr == 'am' ? AppLanguage.am : AppLanguage.en;
 
       final themeStr = prefs.getString(_themeKey);
-      if (themeStr == 'dark') {
-        _themeMode = ThemeMode.dark;
-      } else {
-        _themeMode = ThemeMode.light;
+      _themeMode = themeStr == 'dark' ? ThemeMode.dark : ThemeMode.light;
+
+      _onboardingSeen = prefs.getBool(_onboardingKey) ?? false;
+      for (final tab in const ['detector', 'scales', 'tuner', 'history']) {
+        if (prefs.getBool(_coachKey(tab)) ?? false) {
+          _seenCoaches.add(tab);
+        }
       }
     } catch (_) {
       // Keep defaults on error.
@@ -55,4 +61,20 @@ class SettingsStore extends ChangeNotifier {
 
   Future<void> toggleTheme() =>
       setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark);
+
+  Future<void> completeOnboarding() async {
+    if (_onboardingSeen) return;
+    _onboardingSeen = true;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onboardingKey, true);
+  }
+
+  Future<void> markCoachSeen(String tabName) async {
+    if (_seenCoaches.contains(tabName)) return;
+    _seenCoaches.add(tabName);
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_coachKey(tabName), true);
+  }
 }
