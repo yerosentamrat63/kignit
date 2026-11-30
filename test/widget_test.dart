@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:kirar_melody_finder/core/history_store.dart';
 import 'package:kirar_melody_finder/core/settings_store.dart';
 import 'package:kirar_melody_finder/main.dart';
@@ -46,7 +45,6 @@ class FakeAudioInputService implements AudioInputService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
 
   Future<({SettingsStore settings, HistoryStore history, FakeAudioInputService audio})>
       pumpApp(
@@ -300,8 +298,18 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    // Slide 2: Learn the scales -> Get started
+    // Slide 2: Learn the scales -> Next
     expect(find.text('Learn the scales'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Slide 3: Choose your look (Light / Dark mode) -> select Dark -> Get started
+    expect(find.text('Choose your look'), findsOneWidget);
+    await tester.tap(find.text('Dark'));
+    await tester.pump();
+    expect(ctx.settings.isDark, isTrue);
+
     expect(find.text('Get started'), findsOneWidget);
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
@@ -331,17 +339,24 @@ void main() {
     expect(ctx.settings.isCoachSeen('detector'), isTrue);
     expect(find.text('4 / 4'), findsNothing);
 
-    // Scales Coach Marks -> Skip
+    // Scales Coach Marks (2 tab-specific steps only)
     await tester.tap(find.bySemanticsLabel('Scales'));
     await tester.pumpAndSettle();
+    expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('Pick a tonic'), findsOneWidget);
-    await tester.tap(find.text('SKIP'));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('Read the scale'), findsOneWidget);
+    expect(find.text('Everything in reach'), findsNothing);
+    await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
     expect(ctx.settings.isCoachSeen('scales'), isTrue);
 
-    // Tuner Coach Marks -> Skip
+    // Tuner Coach Marks (2 tab-specific steps only)
     await tester.tap(find.bySemanticsLabel('Tuner'));
     await tester.pumpAndSettle();
+    expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('Read the needle'), findsOneWidget);
     await tester.tap(find.text('SKIP'));
     await tester.pumpAndSettle();

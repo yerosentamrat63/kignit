@@ -162,6 +162,11 @@ class AppStrings {
             body:
                 'ዋና ድምፅ ይምረጡ፤ የእያንዳንዱን ቅኝት ድምፆች በአንድ ንክኪ ይመልከቱ።',
           ),
+          (
+            title: 'ገጽታዎን ይምረጡ',
+            body:
+                'ብርሃናማ ብራና ወይም ጨለማ ገጽታ ይምረጡ። በማንኛውም ጊዜ መቀየር ይችላሉ።',
+          ),
         ]
       : const [
           (
@@ -178,6 +183,11 @@ class AppStrings {
             title: 'Learn the scales',
             body:
                 'Pick a tonic and see the notes of every kignit in one tap.',
+          ),
+          (
+            title: 'Choose your look',
+            body:
+                'Pick warm parchment light mode or deep obsidian dark mode. You can switch any time.',
           ),
         ];
 

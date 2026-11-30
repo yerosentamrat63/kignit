@@ -71,6 +71,8 @@ class KignitApp extends StatelessWidget {
               : Builder(
                   builder: (navContext) => OnboardingScreen(
                     strings: strings,
+                    themeMode: settingsStore.themeMode,
+                    onSelectTheme: (mode) => settingsStore.setThemeMode(mode),
                     onComplete: () => settingsStore.completeOnboarding(),
                     onOpenLanguage: () {
                       Navigator.of(navContext).push(
@@ -237,23 +239,27 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
         ],
     };
 
-    return [
-      ...tabSpecific,
-      CoachMarkStep(
-        targetKey: _dockKey,
-        title: s.coachDockTitle,
-        summaryRows: dockRows,
-        borderRadius: 38,
-        padding: 4,
-      ),
-      CoachMarkStep(
-        targetKey: _globeKey,
-        title: s.coachLangTitle,
-        body: s.coachLangBody,
-        borderRadius: 28,
-        padding: 6,
-      ),
-    ];
+    if (_activeTab == KignitTab.detector) {
+      return [
+        ...tabSpecific,
+        CoachMarkStep(
+          targetKey: _dockKey,
+          title: s.coachDockTitle,
+          summaryRows: dockRows,
+          borderRadius: 38,
+          padding: 4,
+        ),
+        CoachMarkStep(
+          targetKey: _globeKey,
+          title: s.coachLangTitle,
+          body: s.coachLangBody,
+          borderRadius: 28,
+          padding: 6,
+        ),
+      ];
+    }
+
+    return tabSpecific;
   }
 
   @override

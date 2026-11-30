@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 @immutable
 class KignitColors extends ThemeExtension<KignitColors> {
@@ -168,8 +167,9 @@ extension KignitThemeExt on BuildContext {
 }
 
 class KignitTheme {
-  static String? get _ethiopicFamily =>
-      GoogleFonts.notoSansEthiopic().fontFamily;
+  static const String displayFamily = 'BricolageGrotesque';
+  static const String monoFamily = 'JetBrainsMono';
+  static const List<String> ethiopicFallback = ['NotoSansEthiopic'];
 
   static TextStyle display({
     required double fontSize,
@@ -178,14 +178,20 @@ class KignitTheme {
     double? height,
     double? letterSpacing,
   }) {
-    return GoogleFonts.bricolageGrotesque(
+    final normalizedWeight = switch (fontWeight) {
+      FontWeight.w600 => FontWeight.w600,
+      FontWeight.w700 => FontWeight.w700,
+      _ => FontWeight.w800,
+    };
+    return TextStyle(
+      fontFamily: displayFamily,
+      fontFamilyFallback: ethiopicFallback,
       fontSize: fontSize,
-      fontWeight: fontWeight,
+      fontWeight: normalizedWeight,
       color: color,
       height: height,
-      letterSpacing: letterSpacing,
-    ).copyWith(
-      fontFamilyFallback: [?_ethiopicFamily],
+      letterSpacing: letterSpacing ??
+          (fontSize >= 26 ? -0.038 * fontSize : -0.015 * fontSize),
     );
   }
 
@@ -196,14 +202,19 @@ class KignitTheme {
     double? height,
     double? letterSpacing,
   }) {
-    return GoogleFonts.jetBrainsMono(
+    final normalizedWeight = switch (fontWeight) {
+      FontWeight.w500 => FontWeight.w500,
+      FontWeight.w600 || FontWeight.w700 || FontWeight.w800 => FontWeight.w700,
+      _ => FontWeight.w400,
+    };
+    return TextStyle(
+      fontFamily: monoFamily,
+      fontFamilyFallback: ethiopicFallback,
       fontSize: fontSize,
-      fontWeight: fontWeight,
+      fontWeight: normalizedWeight,
       color: color,
       height: height,
       letterSpacing: letterSpacing,
-    ).copyWith(
-      fontFamilyFallback: [?_ethiopicFamily],
     );
   }
 
@@ -213,7 +224,8 @@ class KignitTheme {
       useMaterial3: true,
       brightness: brightness,
       scaffoldBackgroundColor: colors.bg,
-      fontFamily: GoogleFonts.jetBrainsMono().fontFamily,
+      fontFamily: monoFamily,
+      fontFamilyFallback: ethiopicFallback,
       colorScheme: ColorScheme(
         brightness: brightness,
         primary: colors.acc,

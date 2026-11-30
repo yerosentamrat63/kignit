@@ -11,11 +11,15 @@ class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.strings,
+    required this.themeMode,
+    required this.onSelectTheme,
     required this.onComplete,
     required this.onOpenLanguage,
   });
 
   final AppStrings strings;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onSelectTheme;
   final VoidCallback onComplete;
   final VoidCallback onOpenLanguage;
 
@@ -47,7 +51,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   void _goNext() {
-    if (_step < 2) {
+    final lastIdx = widget.strings.onboardingSlides.length - 1;
+    if (_step < lastIdx) {
       _pageController.animateToPage(
         _step + 1,
         duration: const Duration(milliseconds: 280),
@@ -186,11 +191,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                           tile: tileColor,
                                         ),
                                       ),
-                                    _ => CustomPaint(
+                                    2 => CustomPaint(
                                         size: const Size.square(220),
                                         painter: _OnboardingRingPainter(
                                           acc: c.acc,
                                           dot: dotInactive,
+                                        ),
+                                      ),
+                                    _ => Padding(
+                                        padding: const EdgeInsets.all(20),
+                                        child: _ThemePickerStage(
+                                          strings: s,
+                                          isDarkSelected:
+                                              widget.themeMode == ThemeMode.dark,
+                                          onSelectTheme: widget.onSelectTheme,
                                         ),
                                       ),
                                   },
@@ -241,7 +255,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       children: [
                         Row(
                           children: [
-                            for (var i = 0; i < 3; i++) ...[
+                            for (var i = 0; i < slides.length; i++) ...[
                               if (i > 0) const SizedBox(width: 8),
                               AnimatedContainer(
                                 duration: const Duration(milliseconds: 200),
@@ -274,7 +288,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  _step < 2 ? s.onboardingNext : s.onboardingStart,
+                                  _step < slides.length - 1
+                                      ? s.onboardingNext
+                                      : s.onboardingStart,
                                   style: KignitTheme.display(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w700,
@@ -282,7 +298,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                     letterSpacing: -0.17,
                                   ),
                                 ),
-                                if (_step < 2) ...[
+                                if (_step < slides.length - 1) ...[
                                   const SizedBox(width: 10),
                                   Icon(
                                     Icons.arrow_forward_rounded,
@@ -541,4 +557,162 @@ class _OnboardingRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _OnboardingRingPainter oldDelegate) =>
       oldDelegate.acc != acc || oldDelegate.dot != dot;
+}
+
+class _ThemePickerStage extends StatelessWidget {
+  const _ThemePickerStage({
+    required this.strings,
+    required this.isDarkSelected,
+    required this.onSelectTheme,
+  });
+
+  final AppStrings strings;
+  final bool isDarkSelected;
+  final ValueChanged<ThemeMode> onSelectTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _ThemePreviewCard(
+            label: strings.lightModeLabel,
+            bgColor: KignitColors.light.bg,
+            cardColor: KignitColors.light.card,
+            inkColor: KignitColors.light.ink,
+            accColor: KignitColors.light.acc,
+            selected: !isDarkSelected,
+            icon: Icons.light_mode_rounded,
+            onTap: () => onSelectTheme(ThemeMode.light),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: _ThemePreviewCard(
+            label: strings.darkModeLabel,
+            bgColor: KignitColors.dark.bg,
+            cardColor: KignitColors.dark.card,
+            inkColor: KignitColors.dark.ink,
+            accColor: KignitColors.dark.acc,
+            selected: isDarkSelected,
+            icon: Icons.dark_mode_rounded,
+            onTap: () => onSelectTheme(ThemeMode.dark),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ThemePreviewCard extends StatelessWidget {
+  const _ThemePreviewCard({
+    required this.label,
+    required this.bgColor,
+    required this.cardColor,
+    required this.inkColor,
+    required this.accColor,
+    required this.selected,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color bgColor;
+  final Color cardColor;
+  final Color inkColor;
+  final Color accColor;
+  final bool selected;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.kignit;
+    return Material(
+      color: bgColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(
+          color: selected ? c.acc : c.line,
+          width: selected ? 2.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, size: 22, color: inkColor),
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected ? accColor : Colors.transparent,
+                      border: Border.all(
+                        color: selected ? accColor : inkColor.withValues(alpha: 0.25),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: bgColor,
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 8,
+                      width: 48,
+                      decoration: BoxDecoration(
+                        color: inkColor,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      height: 6,
+                      width: 72,
+                      decoration: BoxDecoration(
+                        color: accColor,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                label,
+                style: KignitTheme.display(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: inkColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
