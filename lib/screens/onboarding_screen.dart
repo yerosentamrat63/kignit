@@ -6,6 +6,7 @@ import '../l10n/app_strings.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/grain_overlay.dart';
 import '../widgets/kignit_header.dart';
+import '../widgets/tuner_gauge.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -71,8 +72,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     final dotInactive = c.isDark
         ? const Color.fromRGBO(255, 251, 244, 0.22)
         : const Color.fromRGBO(17, 18, 13, 0.20);
-    final tileColor =
-        c.isDark ? const Color(0xFF23241C) : const Color(0xFFE9E2D0);
     final topPad = MediaQuery.viewPaddingOf(context).top;
     final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
 
@@ -181,14 +180,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                           ),
                                         ),
                                       ),
-                                    1 => CustomPaint(
-                                        size: const Size(240, 150),
-                                        painter: _OnboardingTunerPainter(
-                                          acc: c.acc,
-                                          ink: c.ink,
-                                          mute: c.mute,
-                                          dot: dotInactive,
-                                          tile: tileColor,
+                                    1 => AnimatedBuilder(
+                                        animation: _pluckController,
+                                        builder: (context, _) => _LiveTunerDemo(
+                                          strings: s,
+                                          progress: _pluckController.value,
                                         ),
                                       ),
                                     2 => CustomPaint(
@@ -423,83 +419,106 @@ class _PluckingLyrePainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.progress != progress;
 }
 
-class _OnboardingTunerPainter extends CustomPainter {
-  _OnboardingTunerPainter({
-    required this.acc,
-    required this.ink,
-    required this.mute,
-    required this.dot,
-    required this.tile,
+class _LiveTunerDemo extends StatelessWidget {
+  const _LiveTunerDemo({
+    required this.strings,
+    required this.progress,
   });
 
-  final Color acc;
-  final Color ink;
-  final Color mute;
-  final Color dot;
-  final Color tile;
+  final AppStrings strings;
+  final double progress;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 320.0;
-    canvas.save();
-    canvas.scale(s, s);
+  static const _times = [0.0, 0.22, 0.44, 0.62, 0.88, 1.0];
+  static const _cents = [-32.0, 18.0, -7.0, 0.0, 0.0, -32.0];
 
-    const center = Offset(160, 170);
-    final rect = Rect.fromCircle(center: center, radius: 100);
-
-    canvas.drawArc(
-      rect,
-      math.pi,
-      math.pi,
-      false,
-      Paint()
-        ..color = dot
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 14
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // Active arc from (60,170) to (222,79) -> sweep ~2.47 rad from pi
-    const endAngle = -1.143; // atan2(79-170, 222-160)
-    canvas.drawArc(
-      rect,
-      math.pi,
-      (2 * math.pi + endAngle) - math.pi,
-      false,
-      Paint()
-        ..color = acc
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 14
-        ..strokeCap = StrokeCap.round,
-    );
-
-    canvas.drawLine(
-      const Offset(160, 62),
-      const Offset(160, 38),
-      Paint()
-        ..color = mute
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round,
-    );
-
-    canvas.drawCircle(const Offset(222, 79), 11, Paint()..color = ink);
-    canvas.drawCircle(
-      const Offset(222, 79),
-      11,
-      Paint()
-        ..color = tile
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4,
-    );
-
-    canvas.restore();
+  double _sampleCents(double t) {
+    for (var i = 0; i < _times.length - 1; i++) {
+      if (t >= _times[i] && t <= _times[i + 1]) {
+        final span = _times[i + 1] - _times[i];
+        final local = span == 0 ? 0.0 : (t - _times[i]) / span;
+        final eased = Curves.easeInOut.transform(local.clamp(0.0, 1.0));
+        return _cents[i] + (_cents[i + 1] - _cents[i]) * eased;
+      }
+    }
+    return 0.0;
   }
 
   @override
-  bool shouldRepaint(covariant _OnboardingTunerPainter oldDelegate) =>
-      oldDelegate.acc != acc ||
-      oldDelegate.ink != ink ||
-      oldDelegate.dot != dot;
+  Widget build(BuildContext context) {
+    final c = context.kignit;
+    final smoothCents = _sampleCents(progress);
+    final roundedCents = smoothCents.round();
+    final inTune = roundedCents.abs() <= 3;
+    final freq = 440.0 * math.pow(2.0, smoothCents / 1200.0);
+    final centsText = '${roundedCents > 0 ? '+' : ''}$roundedCents¢';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 250),
+            child: TunerGauge(
+              active: true,
+              note: strings.pitchNames[9], // A / ላ
+              octave: 4,
+              cents: roundedCents,
+              smoothCents: smoothCents,
+            ),
+          ),
+          const SizedBox(height: 14),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: inTune ? c.sage.withValues(alpha: 0.14) : c.card2,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: inTune ? c.sage.withValues(alpha: 0.5) : c.line,
+                width: 1,
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: inTune ? c.sage : c.acc,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    strings.centsStatusLabel(roundedCents).toUpperCase(),
+                    style: KignitTheme.mono(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: inTune ? c.sage : c.mute,
+                      letterSpacing: strings.isAmharic ? 0.4 : 1.2,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '$centsText · ${freq.toStringAsFixed(1)} ${strings.hzUnit}',
+                    style: KignitTheme.mono(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: c.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _OnboardingRingPainter extends CustomPainter {

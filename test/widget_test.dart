@@ -292,8 +292,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    // Slide 1: Tune by ear
+    // Slide 1: Tune by ear (live animated tuner demo)
     expect(find.text('Tune by ear'), findsOneWidget);
+    expect(find.text('A'), findsOneWidget);
+    expect(find.textContaining('Hz'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
