@@ -3,10 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kirar_melody_finder/core/history_store.dart';
-import 'package:kirar_melody_finder/core/settings_store.dart';
-import 'package:kirar_melody_finder/main.dart';
-import 'package:kirar_melody_finder/services/audio_input_service.dart';
+import 'package:kignit/core/history_store.dart';
+import 'package:kignit/core/settings_store.dart';
+import 'package:kignit/main.dart';
+import 'package:kignit/services/audio_input_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeAudioInputService implements AudioInputService {

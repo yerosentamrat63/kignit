@@ -19,7 +19,7 @@ class AppStrings {
 
   // Detector Screen
   String get detectorTitleA => isAmharic ? 'ቅኝት' : 'Kignit';
-  String get detectorTitleB => isAmharic ? 'ፈላጊ' : 'Finder';
+  String get detectorTitleB => isAmharic ? 'ፈላጊ' : 'Detector';
   String get detectorLead => isAmharic
       ? 'መዝሙር ያጫውቱ ወይም ይስቀሉ — ከዜማው የኢትዮጵያን ቅኝት (ትዝታ፣ ባቲ፣ አምባሰል፣ አንቺሆዬ) እንለያለን።'
       : "Play or upload a mezmur — we'll detect the Ethiopian kignit (Tizita, Bati, Ambassel, Anchihoye) from its melody.";

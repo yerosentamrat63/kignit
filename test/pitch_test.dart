@@ -2,9 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kirar_melody_finder/core/audio_analyzer.dart';
-import 'package:kirar_melody_finder/core/history_store.dart';
-import 'package:kirar_melody_finder/core/pitch.dart';
+import 'package:kignit/core/audio_analyzer.dart';
+import 'package:kignit/core/history_store.dart';
+import 'package:kignit/core/pitch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Float64List _sineWave(double freq, int sampleRate, int length) {

@@ -2,6 +2,8 @@
 
 Ethiopian Kignit (ቅኝት) detector and chromatic tuner for kirar and begena mezmurs, built with Flutter for Android.
 
+- **Web App (iOS & PC):** [https://kignit.vercel.app](https://kignit.vercel.app) ([source](https://github.com/yerosentamrat63/kignit-web))
+
 ## Download & Install (Android)
 
 Download the latest APK from the **[Releases page](https://github.com/yerosentamrat63/kignit/releases/latest)** (Android 7.0+):

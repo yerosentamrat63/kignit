@@ -1,4 +1,4 @@
-name: kirar_melody_finder
+name: kignit
 description: "Kignit — Ethiopian Kignit Detector & Chromatic Tuner"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.

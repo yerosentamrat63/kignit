@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.kignit.kirar_melody_finder"
+    namespace = "com.kignit.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

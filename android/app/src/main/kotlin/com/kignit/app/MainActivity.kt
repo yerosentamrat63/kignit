@@ -1,4 +1,4 @@
-package com.kignit.kirar_melody_finder
+package com.kignit.app
 
 import android.media.AudioFormat
 import android.media.MediaCodec
