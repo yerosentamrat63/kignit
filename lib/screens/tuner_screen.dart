@@ -16,6 +16,7 @@ class TunerScreen extends StatefulWidget {
     required this.strings,
     required this.audioInput,
     required this.onOpenLanguage,
+    this.isTabActive = true,
     this.globeKey,
     this.gaugeKey,
     this.startKey,
@@ -24,6 +25,7 @@ class TunerScreen extends StatefulWidget {
   final AppStrings strings;
   final AudioInputService audioInput;
   final VoidCallback onOpenLanguage;
+  final bool isTabActive;
   final Key? globeKey;
   final Key? gaugeKey;
   final Key? startKey;
@@ -60,6 +62,14 @@ class _TunerScreenState extends State<TunerScreen>
         });
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant TunerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isTabActive && !widget.isTabActive && _active) {
+      unawaited(_stop());
+    }
   }
 
   @override

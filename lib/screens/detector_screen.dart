@@ -50,6 +50,7 @@ class DetectorScreen extends StatefulWidget {
     required this.audioInput,
     required this.historyStore,
     required this.onOpenLanguage,
+    this.isTabActive = true,
     this.globeKey,
     this.ringKey,
     this.actionsKey,
@@ -59,6 +60,7 @@ class DetectorScreen extends StatefulWidget {
   final AudioInputService audioInput;
   final HistoryStore historyStore;
   final VoidCallback onOpenLanguage;
+  final bool isTabActive;
   final Key? globeKey;
   final Key? ringKey;
   final Key? actionsKey;
@@ -90,6 +92,16 @@ class _DetectorScreenState extends State<DetectorScreen> {
   Timer? _elapsedTimer;
   Timer? _savedFlashTimer;
   DateTime? _recordingStartedAt;
+
+  @override
+  void didUpdateWidget(covariant DetectorScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isTabActive &&
+        !widget.isTabActive &&
+        _status == DetectorStatus.recording) {
+      unawaited(_stopRecording());
+    }
+  }
 
   @override
   void dispose() {

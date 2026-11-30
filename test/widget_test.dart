@@ -280,6 +280,62 @@ void main() {
     expect(find.text('← Adjust segment'), findsOneWidget);
   });
 
+  testWidgets(
+      'Detector results persist across tab switches until re-recording, and tab switch stops active recording',
+      (tester) async {
+    final ctx = await pumpApp(tester);
+
+    // 1. Record and analyze a mezmur
+    await tester.tap(find.text('Listen to Mezmur'));
+    await tester.pump();
+    expect(ctx.audio.isStreaming, isTrue);
+
+    for (final freq in [261.63, 261.63, 293.66, 329.63, 392.00, 440.00]) {
+      ctx.audio.emitSine(freq);
+    }
+    await tester.pump();
+
+    await scrollUpTo(tester, find.textContaining('Stop & Analyze'));
+    await tester.tap(find.textContaining('Stop & Analyze'));
+    await tester.pumpAndSettle();
+
+    await scrollDownTo(tester, find.text('Detected Kignit'));
+    expect(find.text('Detected Kignit'), findsOneWidget);
+
+    // 2. Switch to Scales, Tuner, History and back to Detector
+    await tester.tap(find.bySemanticsLabel('Scales'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Tuner'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('History'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Detector'));
+    await tester.pumpAndSettle();
+
+    // Detection results must still be present
+    expect(find.text('Detected Kignit'), findsOneWidget);
+    expect(find.text('Tizita (Major)'), findsWidgets);
+
+    // 3. Re-recording replaces the old result and switching tabs stops active mic
+    await scrollUpTo(tester, find.text('Listen to Mezmur'));
+    await tester.tap(find.text('Listen to Mezmur'));
+    await tester.pump();
+    expect(ctx.audio.isStreaming, isTrue);
+    expect(find.text('Detected Kignit'), findsNothing);
+
+    ctx.audio.emitSine(293.66);
+    await tester.pump();
+
+    await tester.tap(find.bySemanticsLabel('Scales'));
+    await tester.pumpAndSettle();
+    expect(ctx.audio.isStreaming, isFalse);
+
+    await tester.tap(find.bySemanticsLabel('Detector'));
+    await tester.pumpAndSettle();
+    await scrollDownTo(tester, find.text('Detected Kignit'));
+    expect(find.text('Detected Kignit'), findsOneWidget);
+  });
+
   testWidgets('First-launch Onboarding and per-tab Coach Marks flow',
       (tester) async {
     final ctx = await pumpApp(tester, skipGuides: false);

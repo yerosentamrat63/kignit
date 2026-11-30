@@ -109,7 +109,10 @@ class KignitHomeShell extends StatefulWidget {
 class _KignitHomeShellState extends State<KignitHomeShell> {
   KignitTab _activeTab = KignitTab.detector;
 
-  final GlobalKey _globeKey = GlobalKey();
+  final GlobalKey _detGlobeKey = GlobalKey();
+  final GlobalKey _refGlobeKey = GlobalKey();
+  final GlobalKey _tunGlobeKey = GlobalKey();
+  final GlobalKey _hisGlobeKey = GlobalKey();
   final GlobalKey _dockKey = GlobalKey();
 
   final GlobalKey _detRingKey = GlobalKey();
@@ -134,8 +137,6 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
 
   void _selectTab(KignitTab tab) {
     if (tab == _activeTab) return;
-    // Stop any live mic stream cleanly when switching between audio tabs.
-    unawaited(widget.audioInputService.stopMicStream());
     setState(() => _activeTab = tab);
   }
 
@@ -250,7 +251,7 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
           padding: 4,
         ),
         CoachMarkStep(
-          targetKey: _globeKey,
+          targetKey: _detGlobeKey,
           title: s.coachLangTitle,
           body: s.coachLangBody,
           borderRadius: 28,
@@ -274,47 +275,6 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark;
 
-        Widget body;
-        switch (_activeTab) {
-          case KignitTab.detector:
-            body = DetectorScreen(
-              strings: strings,
-              audioInput: widget.audioInputService,
-              historyStore: widget.historyStore,
-              onOpenLanguage: _openLanguageScreen,
-              globeKey: _globeKey,
-              ringKey: _detRingKey,
-              actionsKey: _detActionsKey,
-            );
-          case KignitTab.scales:
-            body = ReferenceScreen(
-              strings: strings,
-              onOpenLanguage: _openLanguageScreen,
-              globeKey: _globeKey,
-              tonicKey: _refTonicKey,
-              scaleCardKey: _refScaleKey,
-            );
-          case KignitTab.tuner:
-            body = TunerScreen(
-              strings: strings,
-              audioInput: widget.audioInputService,
-              onOpenLanguage: _openLanguageScreen,
-              globeKey: _globeKey,
-              gaugeKey: _tunGaugeKey,
-              startKey: _tunStartKey,
-            );
-          case KignitTab.history:
-            body = HistoryScreen(
-              strings: strings,
-              historyStore: widget.historyStore,
-              onGoToDetector: () => _selectTab(KignitTab.detector),
-              onOpenLanguage: _openLanguageScreen,
-              globeKey: _globeKey,
-              clearKey: _hisClearKey,
-              firstRowKey: _hisRowKey,
-            );
-        }
-
         final showCoach = _shouldShowCoachMarks();
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -324,7 +284,48 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
             body: Stack(
               children: [
                 Positioned.fill(child: GrainOverlay(isDark: c.isDark)),
-                Positioned.fill(child: body),
+                Positioned.fill(
+                  child: IndexedStack(
+                    index: _activeTab.index,
+                    children: [
+                      DetectorScreen(
+                        strings: strings,
+                        audioInput: widget.audioInputService,
+                        historyStore: widget.historyStore,
+                        onOpenLanguage: _openLanguageScreen,
+                        isTabActive: _activeTab == KignitTab.detector,
+                        globeKey: _detGlobeKey,
+                        ringKey: _detRingKey,
+                        actionsKey: _detActionsKey,
+                      ),
+                      ReferenceScreen(
+                        strings: strings,
+                        onOpenLanguage: _openLanguageScreen,
+                        globeKey: _refGlobeKey,
+                        tonicKey: _refTonicKey,
+                        scaleCardKey: _refScaleKey,
+                      ),
+                      TunerScreen(
+                        strings: strings,
+                        audioInput: widget.audioInputService,
+                        onOpenLanguage: _openLanguageScreen,
+                        isTabActive: _activeTab == KignitTab.tuner,
+                        globeKey: _tunGlobeKey,
+                        gaugeKey: _tunGaugeKey,
+                        startKey: _tunStartKey,
+                      ),
+                      HistoryScreen(
+                        strings: strings,
+                        historyStore: widget.historyStore,
+                        onGoToDetector: () => _selectTab(KignitTab.detector),
+                        onOpenLanguage: _openLanguageScreen,
+                        globeKey: _hisGlobeKey,
+                        clearKey: _hisClearKey,
+                        firstRowKey: _hisRowKey,
+                      ),
+                    ],
+                  ),
+                ),
                 Positioned(
                   left: 0,
                   right: 0,
