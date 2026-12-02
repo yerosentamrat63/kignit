@@ -43,7 +43,7 @@ abstract class AudioInputService {
 
 class PlatformAudioInputService implements AudioInputService {
   static const MethodChannel _decoderChannel = MethodChannel(
-    'com.kignit.finder/audio_decoder',
+    'com.kignit.app/audio_decoder',
   );
 
   static const int _sampleRate = 44100;

@@ -17,7 +17,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
-    private val channelName = "com.kignit.finder/audio_decoder"
+    private val channelName = "com.kignit.app/audio_decoder"
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 

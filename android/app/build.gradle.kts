@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.kignit.finder"
+        applicationId = "com.kignit.app"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
