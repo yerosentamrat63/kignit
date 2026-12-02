@@ -186,19 +186,23 @@ def map_kignit(raw: str) -> str:
     s = raw.strip().lower()
     if not s:
         return "selamta"
-    # Check specific tokens
+    # Tizita & Wanen are the same Begena kignit; Anchihoye & Sile Chernetih are the same.
     if "ሰላምታ" in s or "ሠላምታ" in s or "selamta" in s:
         return "selamta"
-    if "ትዝታ" in s or "ትዜታ" in s or "tizita" in s:
+    if "ትዝታ" in s or "ትዜታ" in s or "ዋኔን" in s or "tizita" in s or "wanen" in s:
         return "tizita"
-    if "ዋኔን" in s or "wanen" in s:
-        return "wanen"
-    if "ቸርነት" in s or "ስለ ቸርነት" in s or "ስለቸርነት" in s or "chernet" in s:
-        return "chernet"
+    if (
+        "አንቺሆዬ" in s
+        or "አንቺ ሆዬ" in s
+        or "ቸርነት" in s
+        or "ስለ ቸርነት" in s
+        or "ስለቸርነት" in s
+        or "anchihoye" in s
+        or "chernet" in s
+    ):
+        return "anchihoye"
     if "አምባሰል" in s or "ambassel" in s:
         return "ambassel"
-    if "አንቺሆዬ" in s or "አንቺ ሆዬ" in s or "anchihoye" in s:
-        return "anchihoye"
     if "ባቲ" in s or "bati" in s:
         return "bati"
     return "selamta"

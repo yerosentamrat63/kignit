@@ -110,13 +110,22 @@ void main() {
 
     expect(store.allSongs.length, 3);
 
-    // Search via English phonetics
+    // Search via English phonetics (including spelling variants q/k, i/e)
     store.setQuery('begete');
     expect(store.filteredSongs(isAmharic: false).map((s) => s.id), ['h1']);
+    store.setQuery('abatachin');
+    expect(store.filteredSongs(isAmharic: false).map((s) => s.id), ['h2']);
+    store.setQuery('sele cherneteh');
+    expect(store.filteredSongs(isAmharic: false).map((s) => s.id), ['h3']);
 
-    // Search via Amharic homophone folding (ኃ -> ሀ)
+    // Search via Amharic homophone folding (ኃ -> ሀ) & compact space-less match
     store.setQuery('ይልማ ሀይሉ');
     expect(store.filteredSongs(isAmharic: true).map((s) => s.id), ['h3']);
+    store.setQuery('በጌቴሴማኒ');
+    expect(store.filteredSongs(isAmharic: true).map((s) => s.id), ['h1']);
+
+    // Unified kignits: chernet normalizes to anchihoye
+    expect(store.songById('h3')?.kignit, 'anchihoye');
 
     store.setQuery('');
     store.setOnlyWithStrings(true);
@@ -142,6 +151,16 @@ void main() {
     expect(find.text('3 hymns'), findsOneWidget);
     expect(find.text('በጌቴ ሴማኒ'), findsOneWidget);
     expect(find.text('ስለ ቸርነትህ'), findsOneWidget);
+
+    // Search input actually filters songs live and clear resets
+    await tester.enterText(
+        find.byKey(const Key('library-search-input')), 'abatachin');
+    await tester.pumpAndSettle();
+    expect(find.text('1 hymn'), findsOneWidget);
+    expect(find.text('አባታችን'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('3 hymns'), findsOneWidget);
 
     // Quick chip "With Strings"
     await tester.tap(find.text('With Strings'));

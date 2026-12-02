@@ -42,29 +42,15 @@ const List<BegenaKignitMeta> kBegenaKignits = [
   ),
   BegenaKignitMeta(
     id: 'tizita',
-    nameEn: 'Tizita',
-    nameAm: 'ትዝታ',
+    nameEn: 'Tizita · Wanen',
+    nameAm: 'ትዝታ · ዋኔን',
     intervals: [0, 2, 4, 7, 9],
-    toneStyle: 1,
-  ),
-  BegenaKignitMeta(
-    id: 'wanen',
-    nameEn: 'Wanen',
-    nameAm: 'ዋኔን',
-    intervals: [0, 2, 4, 7, 9],
-    toneStyle: 2,
-  ),
-  BegenaKignitMeta(
-    id: 'chernet',
-    nameEn: 'Sile Chernetih',
-    nameAm: 'ስለ ቸርነትህ',
-    intervals: [0, 1, 5, 6, 9],
     toneStyle: 1,
   ),
   BegenaKignitMeta(
     id: 'anchihoye',
-    nameEn: 'Anchihoye',
-    nameAm: 'አንቺሆዬ',
+    nameEn: 'Anchihoye · Chernet',
+    nameAm: 'አንቺሆዬ · ስለ ቸርነትህ',
     intervals: [0, 1, 5, 6, 9],
     toneStyle: 2,
   ),
@@ -80,7 +66,7 @@ const List<BegenaKignitMeta> kBegenaKignits = [
     nameEn: 'Bati',
     nameAm: 'ባቲ',
     intervals: [0, 4, 5, 7, 11],
-    toneStyle: 2,
+    toneStyle: 1,
   ),
 ];
 
@@ -88,8 +74,14 @@ final Map<String, BegenaKignitMeta> kBegenaKignitById = {
   for (final k in kBegenaKignits) k.id: k,
 };
 
+String normalizeKignitId(String raw) => switch (raw) {
+      'wanen' => 'tizita',
+      'chernet' => 'anchihoye',
+      _ => raw,
+    };
+
 BegenaKignitMeta kignitMetaOf(String id) =>
-    kBegenaKignitById[id] ?? kBegenaKignits.first;
+    kBegenaKignitById[normalizeKignitId(id)] ?? kBegenaKignits.first;
 
 class BegenaBookInfo {
   const BegenaBookInfo({
@@ -118,16 +110,24 @@ class BegenaSong {
     required this.titleEn,
     required this.zemari,
     required this.zemariEn,
-    required this.kignit,
+    required String kignit,
     required this.level,
     required this.book,
     required this.page,
     required this.strings,
     required this.lyrics,
-  })  : _searchKeyAm = _foldAmharic(
-            '$title $zemari ${lyrics.take(3).join(' ')}'.toLowerCase()),
+  })  : kignit = normalizeKignitId(kignit),
+        _searchKeyAm = _foldAmharic(
+            '$title $zemari ${kignitMetaOf(kignit).nameAm} ${lyrics.join(' ')}'
+                .toLowerCase()),
+        _searchKeyAmCompact = _foldAmharic(
+            '$title$zemari${kignitMetaOf(kignit).nameAm}${lyrics.join('')}'
+                .toLowerCase())
+            .replaceAll(RegExp(r'[\s.,:;!?\-–—/\\()]+'), ''),
         _searchKeyEn =
-            '${titleEn.toLowerCase()} ${zemariEn.toLowerCase()} $kignit';
+            '${titleEn.toLowerCase()} ${zemariEn.toLowerCase()} ${kignitMetaOf(kignit).nameEn.toLowerCase()} ${normalizeKignitId(kignit)} $kignit',
+        _searchKeyEnPhonetic = _foldPhoneticEn(
+            '$titleEn $zemariEn ${kignitMetaOf(kignit).nameEn} $kignit');
 
   final String id;
   final String title;
@@ -142,7 +142,9 @@ class BegenaSong {
   final List<String> lyrics;
 
   final String _searchKeyAm;
+  final String _searchKeyAmCompact;
   final String _searchKeyEn;
+  final String _searchKeyEnPhonetic;
 
   bool get hasStrings => strings.isNotEmpty;
 
@@ -175,9 +177,19 @@ class BegenaSong {
     return t[0].toUpperCase();
   }
 
-  bool matchesQuery(String foldedQuery, String rawLower) {
+  bool matchesQuery(
+    String foldedQuery,
+    String compactFoldedQuery,
+    String rawLower,
+    String phoneticEnQuery,
+  ) {
     if (foldedQuery.isEmpty) return true;
-    return _searchKeyAm.contains(foldedQuery) || _searchKeyEn.contains(rawLower);
+    return _searchKeyAm.contains(foldedQuery) ||
+        (compactFoldedQuery.isNotEmpty &&
+            _searchKeyAmCompact.contains(compactFoldedQuery)) ||
+        _searchKeyEn.contains(rawLower) ||
+        (phoneticEnQuery.length >= 2 &&
+            _searchKeyEnPhonetic.contains(phoneticEnQuery));
   }
 
   factory BegenaSong.fromJson(Map<String, dynamic> json) {
@@ -254,6 +266,20 @@ class SetlistKignitGroup {
   final List<BegenaSong> songs;
   final int startIndex;
   final bool isFirstGroup;
+}
+
+String _foldPhoneticEn(String input) {
+  var s = input
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z]'), '')
+      .replaceAll('ph', 'f')
+      .replaceAll('q', 'k')
+      .replaceAll('ay', 'ai')
+      .replaceAll('yi', 'e')
+      .replaceAll('i', 'e')
+      .replaceAll('y', 'e');
+  // Collapse adjacent duplicate consonants/vowels (e.g. ss -> s, ll -> l)
+  return s.replaceAllMapped(RegExp(r'(.)\1+'), (m) => m.group(1)!);
 }
 
 String _foldAmharic(String input) {
@@ -394,13 +420,18 @@ class LibraryStore extends ChangeNotifier {
   List<BegenaSong> filteredSongs({required bool isAmharic}) {
     final rawLower = _query.trim().toLowerCase();
     final foldedQ = _foldAmharic(rawLower);
+    final compactFoldedQ =
+        foldedQ.replaceAll(RegExp(r'[\s.,:;!?\-–—/\\()]+'), '');
+    final phoneticQ = _foldPhoneticEn(rawLower);
 
     final out = _songs.where((s) {
       if (_filterKignit != null && s.kignit != _filterKignit) return false;
       if (_filterLevel != null && s.level != _filterLevel) return false;
       if (_filterZemari != null && s.zemari != _filterZemari) return false;
       if (_onlyWithStrings && !s.hasStrings) return false;
-      if (!s.matchesQuery(foldedQ, rawLower)) return false;
+      if (!s.matchesQuery(foldedQ, compactFoldedQ, rawLower, phoneticQ)) {
+        return false;
+      }
       return true;
     }).toList();
 

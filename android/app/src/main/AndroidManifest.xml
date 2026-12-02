@@ -4,6 +4,7 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="com.kignit.finder.MIGRATE_PREFS" />
 
     <application
         android:label="Kignit"
@@ -32,6 +33,7 @@
             android:value="2" />
     </application>
     <queries>
+        <package android:name="com.kignit.finder" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

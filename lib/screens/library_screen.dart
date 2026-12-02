@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/begena_library.dart';
 import '../l10n/app_strings.dart';
@@ -234,8 +235,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: TextField(
+                                key: const Key('library-search-input'),
                                 controller: _searchCtrl,
-                                onChanged: store.setQuery,
+                                textInputAction: TextInputAction.search,
+                                onChanged: (val) {
+                                  store.setQuery(val);
+                                  if (_scrollCtrl.hasClients &&
+                                      _scrollCtrl.offset > 0) {
+                                    _scrollCtrl.jumpTo(0);
+                                  }
+                                },
+                                onSubmitted: (_) =>
+                                    FocusScope.of(context).unfocus(),
                                 style: KignitTheme.display(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w500,
@@ -707,7 +718,7 @@ class _SongRowCard extends StatelessWidget {
   }
 }
 
-class _AlphabetRail extends StatelessWidget {
+class _AlphabetRail extends StatefulWidget {
   const _AlphabetRail({
     required this.letters,
     required this.onSelectLetter,
@@ -716,11 +727,34 @@ class _AlphabetRail extends StatelessWidget {
   final List<String> letters;
   final ValueChanged<String> onSelectLetter;
 
+  @override
+  State<_AlphabetRail> createState() => _AlphabetRailState();
+}
+
+class _AlphabetRailState extends State<_AlphabetRail> {
+  String? _activeLetter;
+  double _bubbleTop = 0;
+
   void _pickAt(Offset localPos, double totalHeight) {
-    if (letters.isEmpty || totalHeight <= 0) return;
+    if (widget.letters.isEmpty || totalHeight <= 0) return;
     final frac = (localPos.dy / totalHeight).clamp(0.0, 0.9999);
-    final idx = (frac * letters.length).floor();
-    onSelectLetter(letters[idx]);
+    final idx = (frac * widget.letters.length).floor();
+    final letter = widget.letters[idx];
+    final nextTop = (localPos.dy - 28).clamp(0.0, (totalHeight - 56).clamp(0.0, double.infinity));
+    if (_activeLetter != letter) {
+      HapticFeedback.selectionClick();
+      widget.onSelectLetter(letter);
+    }
+    setState(() {
+      _activeLetter = letter;
+      _bubbleTop = nextTop;
+    });
+  }
+
+  void _clearActive() {
+    if (_activeLetter != null) {
+      setState(() => _activeLetter = null);
+    }
   }
 
   @override
@@ -729,34 +763,113 @@ class _AlphabetRail extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final h = constraints.maxHeight;
-        // Sample down if more than 24 letters so labels fit crisply without overlap
-        final step = (letters.length / 24).ceil().clamp(1, 4);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => _pickAt(d.localPosition, h),
-          onVerticalDragUpdate: (d) => _pickAt(d.localPosition, h),
-          child: Container(
-            width: 24,
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(
-              color: c.card.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (var i = 0; i < letters.length; i += step)
-                  Text(
-                    letters[i],
-                    style: KignitTheme.mono(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      color: c.mute,
-                      height: 1.0,
+        final step = (widget.letters.length / 24).ceil().clamp(1, 4);
+        final isActive = _activeLetter != null;
+
+        return SizedBox(
+          width: 96,
+          height: h,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Animated floating enlarged letter bubble while held/dragged
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 55),
+                curve: Curves.easeOut,
+                right: 36,
+                top: _bubbleTop,
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 140),
+                    opacity: isActive ? 1.0 : 0.0,
+                    child: AnimatedScale(
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOutBack,
+                      scale: isActive ? 1.0 : 0.55,
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: c.acc,
+                          borderRadius: const BorderRadius.only(
+                            topLeft: Radius.circular(28),
+                            bottomLeft: Radius.circular(28),
+                            topRight: Radius.circular(28),
+                            bottomRight: Radius.circular(8),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: c.shadow,
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          _activeLetter ?? '',
+                          style: KignitTheme.display(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: c.onAcc,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-              ],
-            ),
+                ),
+              ),
+
+              // Interactive right-hand rail
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: GestureDetector(
+                  key: const Key('alphabet-rail'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => _pickAt(d.localPosition, h),
+                  onTapUp: (_) => _clearActive(),
+                  onTapCancel: _clearActive,
+                  onVerticalDragStart: (d) => _pickAt(d.localPosition, h),
+                  onVerticalDragUpdate: (d) => _pickAt(d.localPosition, h),
+                  onVerticalDragEnd: (_) => _clearActive(),
+                  onVerticalDragCancel: _clearActive,
+                  child: Container(
+                    width: 26,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: c.card.withValues(alpha: isActive ? 0.94 : 0.72),
+                      borderRadius: BorderRadius.circular(13),
+                      border: isActive
+                          ? Border.all(color: c.acc.withValues(alpha: 0.45))
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (var i = 0; i < widget.letters.length; i += step)
+                          AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 100),
+                            style: KignitTheme.mono(
+                              fontSize: _activeLetter == widget.letters[i]
+                                  ? 12.5
+                                  : 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: _activeLetter == widget.letters[i]
+                                  ? c.acc
+                                  : c.mute,
+                              height: 1.0,
+                            ),
+                            child: Text(widget.letters[i]),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
