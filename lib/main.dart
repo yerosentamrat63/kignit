@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/begena_library.dart';
 import 'core/history_store.dart';
 import 'core/settings_store.dart';
+import 'firebase_options.dart';
 import 'l10n/app_strings.dart';
 import 'screens/detector_screen.dart';
 import 'screens/history_screen.dart';
@@ -33,7 +35,11 @@ Future<void> main() async {
     settings.load(),
     history.load(),
     library.load(),
-    AnalyticsService.instance.initFirebase(),
+    AnalyticsService.instance.initFirebase(
+      options: defaultTargetPlatform == TargetPlatform.android
+          ? DefaultFirebaseOptions.android
+          : null,
+    ),
   ]);
 
   runApp(

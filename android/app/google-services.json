@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "513541399918",
+    "project_id": "kignit-a904a",
+    "storage_bucket": "kignit-a904a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:513541399918:android:490a2cf9079c8a7d0f4d7f",
+        "android_client_info": {
+          "package_name": "com.kignit.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDZlrl7-geX14DubIGTQe6JVbTs1SKYjTs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
