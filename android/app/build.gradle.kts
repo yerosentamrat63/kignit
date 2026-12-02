@@ -32,6 +32,8 @@ android {
         resources {
             excludes += listOf(
                 "META-INF/*.kotlin_module",
+                "META-INF/*.version",
+                "META-INF/androidx/**",
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
                 "DebugProbesKt.bin"
@@ -62,4 +64,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

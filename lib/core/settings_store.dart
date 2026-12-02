@@ -32,7 +32,13 @@ class SettingsStore extends ChangeNotifier {
       _themeMode = themeStr == 'dark' ? ThemeMode.dark : ThemeMode.light;
 
       _onboardingSeen = prefs.getBool(_onboardingKey) ?? false;
-      for (final tab in const ['detector', 'scales', 'tuner', 'history']) {
+      for (final tab in const [
+        'detector',
+        'library',
+        'scales',
+        'tuner',
+        'history',
+      ]) {
         if (prefs.getBool(_coachKey(tab)) ?? false) {
           _seenCoaches.add(tab);
         }

@@ -3,15 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'core/begena_library.dart';
 import 'core/history_store.dart';
 import 'core/settings_store.dart';
 import 'l10n/app_strings.dart';
 import 'screens/detector_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/language_screen.dart';
+import 'screens/library_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/reference_screen.dart';
+import 'screens/song_detail_screen.dart';
 import 'screens/tuner_screen.dart';
+import 'services/analytics_service.dart';
 import 'services/audio_input_service.dart';
 import 'theme/kignit_theme.dart';
 import 'widgets/coach_mark_overlay.dart';
@@ -24,12 +28,19 @@ Future<void> main() async {
 
   final settings = SettingsStore();
   final history = HistoryStore();
-  await Future.wait([settings.load(), history.load()]);
+  final library = LibraryStore();
+  await Future.wait([
+    settings.load(),
+    history.load(),
+    library.load(),
+    AnalyticsService.instance.initFirebase(),
+  ]);
 
   runApp(
     KignitApp(
       settingsStore: settings,
       historyStore: history,
+      libraryStore: library,
       audioInputService: PlatformAudioInputService(),
     ),
   );
@@ -41,11 +52,13 @@ class KignitApp extends StatelessWidget {
     required this.settingsStore,
     required this.historyStore,
     required this.audioInputService,
+    this.libraryStore,
   });
 
   final SettingsStore settingsStore;
   final HistoryStore historyStore;
   final AudioInputService audioInputService;
+  final LibraryStore? libraryStore;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +79,7 @@ class KignitApp extends StatelessWidget {
               ? KignitHomeShell(
                   settingsStore: settingsStore,
                   historyStore: historyStore,
+                  libraryStore: libraryStore ?? LibraryStore(),
                   audioInputService: audioInputService,
                 )
               : Builder(
@@ -95,11 +109,13 @@ class KignitHomeShell extends StatefulWidget {
     super.key,
     required this.settingsStore,
     required this.historyStore,
+    required this.libraryStore,
     required this.audioInputService,
   });
 
   final SettingsStore settingsStore;
   final HistoryStore historyStore;
+  final LibraryStore libraryStore;
   final AudioInputService audioInputService;
 
   @override
@@ -108,8 +124,10 @@ class KignitHomeShell extends StatefulWidget {
 
 class _KignitHomeShellState extends State<KignitHomeShell> {
   KignitTab _activeTab = KignitTab.detector;
+  BegenaSong? _tunerTargetSong;
 
   final GlobalKey _detGlobeKey = GlobalKey();
+  final GlobalKey _libGlobeKey = GlobalKey();
   final GlobalKey _refGlobeKey = GlobalKey();
   final GlobalKey _tunGlobeKey = GlobalKey();
   final GlobalKey _hisGlobeKey = GlobalKey();
@@ -117,6 +135,9 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
 
   final GlobalKey _detRingKey = GlobalKey();
   final GlobalKey _detActionsKey = GlobalKey();
+
+  final GlobalKey _libSearchKey = GlobalKey();
+  final GlobalKey _libSetlistsKey = GlobalKey();
 
   final GlobalKey _refTonicKey = GlobalKey();
   final GlobalKey _refScaleKey = GlobalKey();
@@ -126,6 +147,14 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
 
   final GlobalKey _hisRowKey = GlobalKey();
   final GlobalKey _hisClearKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.libraryStore.loaded) {
+      unawaited(widget.libraryStore.load());
+    }
+  }
 
   void _openLanguageScreen() {
     Navigator.of(context).push(
@@ -138,6 +167,15 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
   void _selectTab(KignitTab tab) {
     if (tab == _activeTab) return;
     setState(() => _activeTab = tab);
+    AnalyticsService.instance.logTabView(tab.name);
+  }
+
+  void _tuneForSong(BegenaSong song) {
+    setState(() {
+      _tunerTargetSong = song;
+      _activeTab = KignitTab.tuner;
+    });
+    AnalyticsService.instance.logTabView(KignitTab.tuner.name);
   }
 
   bool _shouldShowCoachMarks() {
@@ -152,22 +190,32 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
   List<CoachMarkStep> _buildCoachSteps(AppStrings s) {
     final dockRows = switch (_activeTab) {
       KignitTab.detector => [
+          s.dockSummaryLibrary,
+          s.dockSummaryScales,
+          s.dockSummaryTuner,
+          s.dockSummaryHistory,
+        ],
+      KignitTab.library => [
+          s.dockSummaryDetector,
           s.dockSummaryScales,
           s.dockSummaryTuner,
           s.dockSummaryHistory,
         ],
       KignitTab.scales => [
           s.dockSummaryDetector,
+          s.dockSummaryLibrary,
           s.dockSummaryTuner,
           s.dockSummaryHistory,
         ],
       KignitTab.tuner => [
           s.dockSummaryDetector,
+          s.dockSummaryLibrary,
           s.dockSummaryScales,
           s.dockSummaryHistory,
         ],
       KignitTab.history => [
           s.dockSummaryDetector,
+          s.dockSummaryLibrary,
           s.dockSummaryScales,
           s.dockSummaryTuner,
         ],
@@ -188,6 +236,22 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
             body: s.coachDetActionBody,
             borderRadius: 30,
             padding: 8,
+          ),
+        ],
+      KignitTab.library => [
+          CoachMarkStep(
+            targetKey: _libSearchKey,
+            title: s.coachLibSearchTitle,
+            body: s.coachLibSearchBody,
+            borderRadius: 26,
+            padding: 6,
+          ),
+          CoachMarkStep(
+            targetKey: _libSetlistsKey,
+            title: s.coachLibSetlistsTitle,
+            body: s.coachLibSetlistsBody,
+            borderRadius: 26,
+            padding: 6,
           ),
         ],
       KignitTab.scales => [
@@ -298,6 +362,15 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
                         ringKey: _detRingKey,
                         actionsKey: _detActionsKey,
                       ),
+                      LibraryScreen(
+                        libraryStore: widget.libraryStore,
+                        strings: strings,
+                        onOpenLanguage: _openLanguageScreen,
+                        onTuneForSong: _tuneForSong,
+                        globeKey: _libGlobeKey,
+                        searchKey: _libSearchKey,
+                        setlistsKey: _libSetlistsKey,
+                      ),
                       ReferenceScreen(
                         strings: strings,
                         onOpenLanguage: _openLanguageScreen,
@@ -310,6 +383,21 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
                         audioInput: widget.audioInputService,
                         onOpenLanguage: _openLanguageScreen,
                         isTabActive: _activeTab == KignitTab.tuner,
+                        targetSong: _tunerTargetSong,
+                        onClearTargetSong: () =>
+                            setState(() => _tunerTargetSong = null),
+                        onTapTargetSong: (song) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => SongDetailScreen(
+                                songId: song.id,
+                                libraryStore: widget.libraryStore,
+                                strings: strings,
+                                onTuneForSong: _tuneForSong,
+                              ),
+                            ),
+                          );
+                        },
                         globeKey: _tunGlobeKey,
                         gaugeKey: _tunGaugeKey,
                         startKey: _tunStartKey,

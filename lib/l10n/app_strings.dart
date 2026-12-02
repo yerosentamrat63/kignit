@@ -13,6 +13,7 @@ class AppStrings {
   String get brand => isAmharic ? 'ቅኝት' : 'Kignit';
   String get langLabel => isAmharic ? 'ቋንቋ' : 'Language';
   String get navDetector => isAmharic ? 'ፈላጊ' : 'Detector';
+  String get navLibrary => isAmharic ? 'መዝሙር' : 'Library';
   String get navScales => isAmharic ? 'ቅኝቶች' : 'Scales';
   String get navTuner => isAmharic ? 'መቃኛ' : 'Tuner';
   String get navHistory => isAmharic ? 'ታሪክ' : 'History';
@@ -212,6 +213,9 @@ class AppStrings {
   ({String name, String desc}) get dockSummaryDetector => isAmharic
       ? (name: 'ፈላጊ', desc: 'የመዝሙሩን ቅኝት ይለዩ')
       : (name: 'Detector', desc: 'Find the kignit of a mezmur');
+  ({String name, String desc}) get dockSummaryLibrary => isAmharic
+      ? (name: 'መዝሙር', desc: 'የበገና መዝሙሮችን እና ክር ቁጥሮችን ያንብቡ')
+      : (name: 'Library', desc: 'Read begena hymns & string numbers');
   ({String name, String desc}) get dockSummaryScales => isAmharic
       ? (name: 'ቅኝቶች', desc: 'ሁሉንም ቅኝቶች በመነሻ ድምፅ ይመልከቱ')
       : (name: 'Scales', desc: 'Browse every kignit by tonic');
@@ -233,6 +237,18 @@ class AppStrings {
   String get coachDetActionBody => isAmharic
       ? 'በማይክሮፎን ያዳምጡ ወይም የድምፅ ፋይል ይምረጡ።'
       : 'Listen through the microphone, or upload an audio file.';
+
+  // Coach Marks: Library
+  String get coachLibSearchTitle =>
+      isAmharic ? 'መዝሙሮችን ይፈልጉ' : 'Search hymns & strings';
+  String get coachLibSearchBody => isAmharic
+      ? 'በመዝሙር ስም፣ በዘማሪ ወይም በቅኝት ይፈልጉ እና ያጣሩ።'
+      : 'Search by title, zemari, or lyrics, and filter by kignit or level.';
+  String get coachLibSetlistsTitle =>
+      isAmharic ? 'የእኔ መዝሙሮች' : 'Saved & Setlists';
+  String get coachLibSetlistsBody => isAmharic
+      ? 'የወደዷቸውን መዝሙሮች ያስቀምጡ ወይም ለመለማመጃ Setlists ይፍጠሩ።'
+      : 'Bookmark hymns or organize them into practice setlists.';
 
   // Coach Marks: Scales
   String get coachRefTonicTitle =>
@@ -269,4 +285,101 @@ class AppStrings {
   String get coachHisClearBody => isAmharic
       ? 'የተቀመጡ ውጤቶችን በአንድ ጊዜ ያስወግዱ።'
       : 'Remove all saved detections at once.';
+
+  // Begena Library
+  String get libraryEyebrow => isAmharic ? 'መዝሙር' : 'Mezmur';
+  String get libraryTitleA => isAmharic ? 'የበገና' : 'Begena';
+  String get libraryTitleB => isAmharic ? 'መዝሙሮች' : 'Library';
+  String get searchHymnsHint =>
+      isAmharic ? 'መዝሙር፣ ዘማሪ ወይም ቃላት ይፈልጉ…' : 'Search title, zemari or lyrics…';
+  String get filterAll => isAmharic ? 'ሁሉም' : 'All';
+  String get filterWithStrings => isAmharic ? 'ክር ቁጥር ያላቸው' : 'With Strings';
+  String get levelBeginner => isAmharic ? 'ጀማሪ' : 'Beginner';
+  String get levelIntermediate => isAmharic ? 'መካከለኛ' : 'Intermediate';
+  String get levelAdvanced => isAmharic ? 'ከፍተኛ' : 'Advanced';
+  String levelLabel(int lvl) => switch (lvl) {
+        1 => levelBeginner,
+        2 => levelIntermediate,
+        _ => levelAdvanced,
+      };
+  String hymnCountLabel(int count) {
+    if (isAmharic) return '$count መዝሙሮች';
+    return '$count ${count == 1 ? 'hymn' : 'hymns'}';
+  }
+
+  String sortLabel(String mode) => switch (mode) {
+        'withStringsFirst' => isAmharic ? 'ቅድሚያ ቁጥር' : 'Strings 1st',
+        'levelAsc' => isAmharic ? 'በደረጃ' : 'By Level',
+        _ => isAmharic ? 'ሀ–ፐ' : 'A–Z',
+      };
+  String get noMatchingHymns =>
+      isAmharic ? 'ምንም የሚመሳሰል መዝሙር አልተገኘም' : 'No matching hymns found';
+  String get resetFiltersBtn => isAmharic ? 'ማጣሪያ አጥፋ' : 'Reset filters';
+
+  // Library Filters Sheet
+  String get filtersTitle => isAmharic ? 'ማጣሪያ' : 'Filters';
+  String get filterReset => isAmharic ? 'አጽዳ' : 'Reset';
+  String get filterKignitHeading => isAmharic ? 'ቅኝት' : 'Kignit';
+  String get filterLevelHeading => isAmharic ? 'ደረጃ' : 'Level';
+  String get filterSingerHeading => isAmharic ? 'ዘማሪ' : 'Singer';
+  String showHymnsBtn(int count) => isAmharic
+      ? '$count መዝሙሮችን አሳይ'
+      : 'Show $count ${count == 1 ? 'hymn' : 'hymns'}';
+
+  // Song Detail
+  String get tuneForSongBtn => isAmharic ? 'ለዚህ መዝሙር ቃኝ' : 'Tune for this song';
+  String get stringNumbersHeading => isAmharic ? 'የክር ቁጥሮች' : 'String numbers';
+  String get lyricsHeading => isAmharic ? 'ግጥም' : 'Lyrics';
+  String get noStringTabNote => isAmharic
+      ? 'የክር ቁጥር አልተመዘገበም — ግጥሙን እና ቅኝቱን ይጠቀሙ።'
+      : 'String numbers not included in this book edition — follow the kignit above.';
+  String pageShort(int page) => isAmharic ? 'ገጽ $page' : 'p. $page';
+
+  // Add to Setlist Sheet
+  String get addToSetlistTitle => isAmharic ? 'ወደ Setlist ጨምር' : 'Add to setlist';
+  String get newSetlistBtn => isAmharic ? 'አዲስ Setlist' : 'New setlist';
+  String get newSetlistPrompt =>
+      isAmharic ? 'የ Setlist ስም' : 'Setlist name';
+  String get newSetlistHint =>
+      isAmharic ? 'ለምሳሌ፡ የጾም ልምምድ' : 'e.g. Sunday fasting practice';
+  String get createBtn => isAmharic ? 'ፍጠር' : 'Create';
+  String get cancelBtn => isAmharic ? 'ሰርዝ' : 'Cancel';
+  String get doneBtn => isAmharic ? 'ተጠናቋል' : 'Done';
+
+  // My Hymns / Setlists
+  String get myHymnsTitleA => isAmharic ? 'የእኔ' : 'My';
+  String get myHymnsTitleB => isAmharic ? 'መዝሙሮች' : 'Hymns';
+  String get setlistsTab => isAmharic ? 'Setlists' : 'Setlists';
+  String get savedTab => isAmharic ? 'የተቀመጡ' : 'Saved';
+  String get noSetlistsYet =>
+      isAmharic ? 'እስካሁን Setlist አልተፈጠረም' : 'No setlists yet';
+  String get noSetlistsSub => isAmharic
+      ? 'ለልምምድ መዝሙሮችን በቅኝት ለማደራጀት አዲስ Setlist ይፍጠሩ።'
+      : 'Create a practice list to group hymns by kignit.';
+  String get noSavedYet =>
+      isAmharic ? 'እስካሁን የተቀመጠ መዝሙር የለም' : 'No saved hymns yet';
+  String get noSavedSub => isAmharic
+      ? 'በማንኛውም መዝሙር ላይ ያለውን የዕልባት ምልክት ነክተው እዚህ ያስቀምጡ።'
+      : 'Tap the bookmark icon on any hymn to keep it handy here.';
+  String retuneCountLabel(int retunes) {
+    if (retunes == 0) return isAmharic ? 'ድጋሚ መቃኘት አያስፈልግም' : 'no retune';
+    if (isAmharic) return '$retunes ጊዜ መቃኘት';
+    return '$retunes ${retunes == 1 ? 'retune' : 'retunes'}';
+  }
+
+  // Setlist Detail
+  String get startPracticeBtn => isAmharic ? 'ልምምድ ጀምር' : 'Start practice';
+  String get tuneFirstLabel => isAmharic ? 'መጀመሪያ ይቃኙ' : 'Tune first';
+  String get retuneHereLabel => isAmharic ? 'እዚህ ቅኝት ይቀይሩ' : 'Retune here';
+  String get tuneShortBtn => isAmharic ? 'ቃኝ' : 'Tune';
+  String get deleteSetlistTitle =>
+      isAmharic ? 'Setlist ይሰረዝ?' : 'Delete setlist?';
+
+  // Tuner for Song
+  String get tuneBegenaTitleA => isAmharic ? 'በገናን' : 'Tune';
+  String get tuneBegenaTitleB => isAmharic ? 'ቃኝ' : 'Begena';
+  String get tuningForLabel => isAmharic ? 'የሚቃኝበት መዝሙር' : 'TUNING FOR';
+  String get stringsHeading => isAmharic ? 'ክሮች' : 'STRINGS';
+  String stringLabel(int n) => isAmharic ? 'ክር $n' : 'String $n';
+  String get chromaticModeLabel => isAmharic ? 'Chromatic መቃኛ' : 'Chromatic mode';
 }

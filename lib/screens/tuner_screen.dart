@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../core/begena_library.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../services/audio_input_service.dart';
 import '../theme/kignit_theme.dart';
+import '../widgets/begena_badges.dart';
 import '../widgets/kignit_header.dart';
 import '../widgets/tuner_gauge.dart';
 
@@ -17,6 +19,9 @@ class TunerScreen extends StatefulWidget {
     required this.audioInput,
     required this.onOpenLanguage,
     this.isTabActive = true,
+    this.targetSong,
+    this.onClearTargetSong,
+    this.onTapTargetSong,
     this.globeKey,
     this.gaugeKey,
     this.startKey,
@@ -26,6 +31,9 @@ class TunerScreen extends StatefulWidget {
   final AudioInputService audioInput;
   final VoidCallback onOpenLanguage;
   final bool isTabActive;
+  final BegenaSong? targetSong;
+  final VoidCallback? onClearTargetSong;
+  final ValueChanged<BegenaSong>? onTapTargetSong;
   final Key? globeKey;
   final Key? gaugeKey;
   final Key? startKey;
@@ -47,6 +55,7 @@ class _TunerScreenState extends State<TunerScreen>
 
   int _candidatePitchClass = -1;
   int _candidateCount = 0;
+  int? _selectedStringIdx;
 
   late final Ticker _ticker;
 
@@ -69,6 +78,9 @@ class _TunerScreenState extends State<TunerScreen>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isTabActive && !widget.isTabActive && _active) {
       unawaited(_stop());
+    }
+    if (oldWidget.targetSong?.id != widget.targetSong?.id) {
+      _selectedStringIdx = null;
     }
   }
 
@@ -173,6 +185,8 @@ class _TunerScreenState extends State<TunerScreen>
     final displayedNote =
         _pitchClass >= 0 && _pitchClass < 12 ? names[_pitchClass] : '—';
     final inTune = _pitchClass >= 0 && _cents.abs() <= 3;
+    final song = widget.targetSong;
+    final songKignitMeta = song != null ? kignitMetaOf(song.kignit) : null;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(
@@ -184,14 +198,84 @@ class _TunerScreenState extends State<TunerScreen>
       children: [
         KignitHeader(
           eyebrow: s.tunerEyebrow,
-          titleA: s.tunerTitleA,
-          titleB: s.tunerTitleB,
+          titleA: song != null ? s.tuneBegenaTitleA : s.tunerTitleA,
+          titleB: song != null ? s.tuneBegenaTitleB : s.tunerTitleB,
           isAmharic: s.isAmharic,
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
           globeKey: widget.globeKey,
         ),
-        const SizedBox(height: 26),
+        if (song != null && songKignitMeta != null) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: c.line, width: 1),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => widget.onTapTargetSong?.call(song),
+                    behavior: HitTestBehavior.opaque,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.tuningForLabel,
+                          style: KignitTheme.mono(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: c.mute,
+                            letterSpacing: 1.1,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: KignitTheme.display(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            KignitTag(
+                              kignitId: song.kignit,
+                              isAmharic: s.isAmharic,
+                            ),
+                            if (song.zemari.isNotEmpty)
+                              Text(
+                                song.displayZemari(s.isAmharic),
+                                style: KignitTheme.display(
+                                  fontSize: 12,
+                                  color: c.mute,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: s.chromaticModeLabel,
+                  onPressed: widget.onClearTargetSong,
+                  icon: Icon(Icons.close_rounded, color: c.mute, size: 19),
+                ),
+              ],
+            ),
+          ),
+        ],
+        SizedBox(height: song != null ? 14 : 26),
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -348,7 +432,137 @@ class _TunerScreenState extends State<TunerScreen>
             ],
           ),
         ),
+        if (songKignitMeta != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: c.line, width: 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      s.stringsHeading,
+                      style: KignitTheme.mono(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.mute,
+                        letterSpacing: 1.3,
+                      ),
+                    ),
+                    Text(
+                      songKignitMeta.label(s.isAmharic),
+                      style: KignitTheme.mono(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.acc,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (var i = 0; i < 5; i++)
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(right: i < 4 ? 6 : 0),
+                          child: _BegenaStringTile(
+                            stringNumber: i + 1,
+                            noteName: names[songKignitMeta.intervals[i] % 12],
+                            isSelected: _selectedStringIdx == i,
+                            isDetectedMatch: _active &&
+                                _pitchClass ==
+                                    (songKignitMeta.intervals[i] % 12),
+                            isInTune: inTune &&
+                                _pitchClass ==
+                                    (songKignitMeta.intervals[i] % 12),
+                            onTap: () => setState(() {
+                              _selectedStringIdx =
+                                  _selectedStringIdx == i ? null : i;
+                            }),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _BegenaStringTile extends StatelessWidget {
+  const _BegenaStringTile({
+    required this.stringNumber,
+    required this.noteName,
+    required this.isSelected,
+    required this.isDetectedMatch,
+    required this.isInTune,
+    required this.onTap,
+  });
+
+  final int stringNumber;
+  final String noteName;
+  final bool isSelected;
+  final bool isDetectedMatch;
+  final bool isInTune;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.kignit;
+    final active = isSelected || isDetectedMatch;
+    final bg = isInTune
+        ? c.sage
+        : active
+            ? c.acc
+            : c.card2;
+    final fg = (active || isInTune) ? c.onAcc : c.ink;
+    final subFg = (active || isInTune) ? c.onAcc.withValues(alpha: 0.78) : c.mute;
+
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          child: Column(
+            children: [
+              Text(
+                '$stringNumber',
+                style: KignitTheme.mono(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: subFg,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                noteName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: KignitTheme.display(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kignit/core/begena_library.dart';
 import 'package:kignit/core/history_store.dart';
 import 'package:kignit/core/settings_store.dart';
 import 'package:kignit/main.dart';
@@ -61,6 +62,7 @@ void main() {
           ? {
               'kignit-onboarding-seen': true,
               'kignit-coach-detector': true,
+              'kignit-coach-library': true,
               'kignit-coach-scales': true,
               'kignit-coach-tuner': true,
               'kignit-coach-history': true,
@@ -69,14 +71,18 @@ void main() {
     );
     final settings = SettingsStore();
     final history = HistoryStore();
+    final library = LibraryStore(
+      initialAssetJson:
+          '{"version":1,"books":[],"songs":[]}',
+    );
     final audio = FakeAudioInputService();
-    await settings.load();
-    await history.load();
+    await Future.wait([settings.load(), history.load(), library.load()]);
 
     await tester.pumpWidget(
       KignitApp(
         settingsStore: settings,
         historyStore: history,
+        libraryStore: library,
         audioInputService: audio,
       ),
     );

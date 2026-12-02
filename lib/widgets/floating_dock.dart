@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart';
 import '../theme/kignit_theme.dart';
 
-enum KignitTab { detector, scales, tuner, history }
+enum KignitTab { detector, library, scales, tuner, history }
 
 class FloatingDock extends StatelessWidget {
   const FloatingDock({
@@ -26,6 +26,7 @@ class FloatingDock extends StatelessWidget {
 
     final items = [
       (KignitTab.detector, strings.navDetector),
+      (KignitTab.library, strings.navLibrary),
       (KignitTab.scales, strings.navScales),
       (KignitTab.tuner, strings.navTuner),
       (KignitTab.history, strings.navHistory),
@@ -64,46 +65,46 @@ class FloatingDock extends StatelessWidget {
                 onTap: () => onSelect(tab),
                 behavior: HitTestBehavior.opaque,
                 child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                height: 48,
-                constraints: const BoxConstraints(minWidth: 48),
-                padding: isActive
-                    ? const EdgeInsets.fromLTRB(14, 0, 18, 0)
-                    : const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: isActive ? c.dockActive : Colors.transparent,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CustomPaint(
-                      size: const Size.square(24),
-                      painter: _DockIconPainter(
-                        tab: tab,
-                        color: isActive
-                            ? const Color(0xFF11120D)
-                            : c.dockInactive,
-                      ),
-                    ),
-                    if (isActive) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        label,
-                        style: KignitTheme.display(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF11120D),
-                          letterSpacing: strings.isAmharic ? -0.1 : -0.14,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  height: 48,
+                  constraints: const BoxConstraints(minWidth: 44),
+                  padding: isActive
+                      ? const EdgeInsets.fromLTRB(12, 0, 16, 0)
+                      : const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: isActive ? c.dockActive : Colors.transparent,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CustomPaint(
+                        size: const Size.square(22),
+                        painter: _DockIconPainter(
+                          tab: tab,
+                          color: isActive
+                              ? const Color(0xFF11120D)
+                              : c.dockInactive,
                         ),
                       ),
+                      if (isActive) ...[
+                        const SizedBox(width: 7),
+                        Text(
+                          label,
+                          style: KignitTheme.display(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF11120D),
+                            letterSpacing: strings.isAmharic ? -0.1 : -0.14,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
             );
           }).toList(),
         ),
@@ -138,6 +139,24 @@ class _DockIconPainter extends CustomPainter {
         canvas.drawPath(stem, paint);
         canvas.drawCircle(Offset(6 * s, 18 * s), 3 * s, paint);
         canvas.drawCircle(Offset(17 * s, 16 * s), 3 * s, paint);
+        break;
+      case KignitTab.library:
+        final book = Path()
+          ..moveTo(4 * s, 19.5 * s)
+          ..lineTo(4 * s, 4.5 * s)
+          ..arcToPoint(
+            Offset(6.5 * s, 2 * s),
+            radius: Radius.circular(2.5 * s),
+          )
+          ..lineTo(19.5 * s, 2 * s)
+          ..lineTo(19.5 * s, 22 * s)
+          ..lineTo(6.5 * s, 22 * s)
+          ..arcToPoint(
+            Offset(6.5 * s, 17 * s),
+            radius: Radius.circular(2.5 * s),
+          )
+          ..lineTo(19.5 * s, 17 * s);
+        canvas.drawPath(book, paint);
         break;
       case KignitTab.scales:
         final steps = Path()

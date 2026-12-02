@@ -1,0 +1,660 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String _savedStorageKey = 'kignit-saved-hymns';
+const String _setlistsStorageKey = 'kignit-setlists';
+const String _hymnsAssetPath = 'assets/data/begena_hymns.json';
+
+enum LibrarySort { titleAsc, withStringsFirst, levelAsc }
+
+class BegenaKignitMeta {
+  const BegenaKignitMeta({
+    required this.id,
+    required this.nameEn,
+    required this.nameAm,
+    required this.intervals,
+    required this.toneStyle,
+  });
+
+  final String id;
+  final String nameEn;
+  final String nameAm;
+
+  /// Semitone intervals relative to C (for 5 Begena strings).
+  final List<int> intervals;
+
+  /// Visual badge variant matching design (`0`: neutral, `1`: sage, `2`: warm).
+  final int toneStyle;
+
+  String label(bool isAmharic) => isAmharic ? nameAm : nameEn;
+}
+
+const List<BegenaKignitMeta> kBegenaKignits = [
+  BegenaKignitMeta(
+    id: 'selamta',
+    nameEn: 'Selamta',
+    nameAm: 'ሰላምታ',
+    intervals: [0, 2, 4, 7, 9],
+    toneStyle: 0,
+  ),
+  BegenaKignitMeta(
+    id: 'tizita',
+    nameEn: 'Tizita',
+    nameAm: 'ትዝታ',
+    intervals: [0, 2, 4, 7, 9],
+    toneStyle: 1,
+  ),
+  BegenaKignitMeta(
+    id: 'wanen',
+    nameEn: 'Wanen',
+    nameAm: 'ዋኔን',
+    intervals: [0, 2, 4, 7, 9],
+    toneStyle: 2,
+  ),
+  BegenaKignitMeta(
+    id: 'chernet',
+    nameEn: 'Sile Chernetih',
+    nameAm: 'ስለ ቸርነትህ',
+    intervals: [0, 1, 5, 6, 9],
+    toneStyle: 1,
+  ),
+  BegenaKignitMeta(
+    id: 'anchihoye',
+    nameEn: 'Anchihoye',
+    nameAm: 'አንቺሆዬ',
+    intervals: [0, 1, 5, 6, 9],
+    toneStyle: 2,
+  ),
+  BegenaKignitMeta(
+    id: 'ambassel',
+    nameEn: 'Ambassel',
+    nameAm: 'አምባሰል',
+    intervals: [0, 1, 5, 7, 8],
+    toneStyle: 0,
+  ),
+  BegenaKignitMeta(
+    id: 'bati',
+    nameEn: 'Bati',
+    nameAm: 'ባቲ',
+    intervals: [0, 4, 5, 7, 11],
+    toneStyle: 2,
+  ),
+];
+
+final Map<String, BegenaKignitMeta> kBegenaKignitById = {
+  for (final k in kBegenaKignits) k.id: k,
+};
+
+BegenaKignitMeta kignitMetaOf(String id) =>
+    kBegenaKignitById[id] ?? kBegenaKignits.first;
+
+class BegenaBookInfo {
+  const BegenaBookInfo({
+    required this.id,
+    required this.nameAm,
+    required this.nameEn,
+  });
+
+  final String id;
+  final String nameAm;
+  final String nameEn;
+
+  String label(bool isAmharic) => isAmharic ? nameAm : nameEn;
+
+  factory BegenaBookInfo.fromJson(Map<String, dynamic> json) => BegenaBookInfo(
+        id: json['id'] as String? ?? '',
+        nameAm: json['nameAm'] as String? ?? '',
+        nameEn: json['nameEn'] as String? ?? '',
+      );
+}
+
+class BegenaSong {
+  BegenaSong({
+    required this.id,
+    required this.title,
+    required this.titleEn,
+    required this.zemari,
+    required this.zemariEn,
+    required this.kignit,
+    required this.level,
+    required this.book,
+    required this.page,
+    required this.strings,
+    required this.lyrics,
+  })  : _searchKeyAm = _foldAmharic(
+            '$title $zemari ${lyrics.take(3).join(' ')}'.toLowerCase()),
+        _searchKeyEn =
+            '${titleEn.toLowerCase()} ${zemariEn.toLowerCase()} $kignit';
+
+  final String id;
+  final String title;
+  final String titleEn;
+  final String zemari;
+  final String zemariEn;
+  final String kignit;
+  final int level;
+  final String book;
+  final int page;
+  final List<List<String>> strings;
+  final List<String> lyrics;
+
+  final String _searchKeyAm;
+  final String _searchKeyEn;
+
+  bool get hasStrings => strings.isNotEmpty;
+
+  String displayTitle(bool isAmharic) =>
+      isAmharic ? title : (titleEn.isNotEmpty ? '$title · $titleEn' : title);
+
+  String shortTitle(bool isAmharic) => title;
+
+  String subtitleTitle(bool isAmharic) => isAmharic ? titleEn : titleEn;
+
+  String displayZemari(bool isAmharic) {
+    if (zemari.isEmpty) return '';
+    return isAmharic ? zemari : (zemariEn.isNotEmpty ? zemariEn : zemari);
+  }
+
+  /// Section header letter (`A`–`Z` in EN or base Ethiopic Fidel in AM).
+  String indexLetter(bool isAmharic) {
+    if (!isAmharic && titleEn.isNotEmpty) {
+      final first = titleEn.trim()[0].toUpperCase();
+      if (RegExp(r'[A-Z]').hasMatch(first)) return first;
+    }
+    final t = title.trim();
+    if (t.isEmpty) return '#';
+    final cp = t.codeUnitAt(0);
+    if (cp >= 0x1200 && cp <= 0x1357) {
+      // Group vowel orders under the base 1st-order Fidel character.
+      final base = cp & ~0x7;
+      return String.fromCharCode(base);
+    }
+    return t[0].toUpperCase();
+  }
+
+  bool matchesQuery(String foldedQuery, String rawLower) {
+    if (foldedQuery.isEmpty) return true;
+    return _searchKeyAm.contains(foldedQuery) || _searchKeyEn.contains(rawLower);
+  }
+
+  factory BegenaSong.fromJson(Map<String, dynamic> json) {
+    final rawStrings = json['strings'] as List? ?? const [];
+    final parsedStrings = rawStrings
+        .map((row) => (row as List).map((e) => e.toString()).toList())
+        .toList();
+    final rawLyrics = json['lyrics'] as List? ?? const [];
+    return BegenaSong(
+      id: json['id'] as String,
+      title: json['title'] as String? ?? '',
+      titleEn: json['titleEn'] as String? ?? '',
+      zemari: json['zemari'] as String? ?? '',
+      zemariEn: json['zemariEn'] as String? ?? '',
+      kignit: json['kignit'] as String? ?? 'selamta',
+      level: ((json['level'] as num?) ?? 1).toInt().clamp(1, 3),
+      book: json['book'] as String? ?? '',
+      page: ((json['page'] as num?) ?? 1).toInt(),
+      strings: parsedStrings,
+      lyrics: rawLyrics.map((e) => e.toString()).toList(),
+    );
+  }
+}
+
+class BegenaSetlist {
+  const BegenaSetlist({
+    required this.id,
+    required this.name,
+    required this.songIds,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final List<String> songIds;
+  final int createdAt;
+
+  BegenaSetlist copyWith({
+    String? name,
+    List<String>? songIds,
+  }) =>
+      BegenaSetlist(
+        id: id,
+        name: name ?? this.name,
+        songIds: songIds ?? this.songIds,
+        createdAt: createdAt,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'songIds': songIds,
+        'createdAt': createdAt,
+      };
+
+  factory BegenaSetlist.fromJson(Map<String, dynamic> json) => BegenaSetlist(
+        id: json['id'] as String,
+        name: json['name'] as String? ?? '',
+        songIds:
+            (json['songIds'] as List? ?? const []).map((e) => '$e').toList(),
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class SetlistKignitGroup {
+  const SetlistKignitGroup({
+    required this.kignit,
+    required this.songs,
+    required this.startIndex,
+    required this.isFirstGroup,
+  });
+
+  final String kignit;
+  final List<BegenaSong> songs;
+  final int startIndex;
+  final bool isFirstGroup;
+}
+
+String _foldAmharic(String input) {
+  final buf = StringBuffer();
+  for (var i = 0; i < input.length; i++) {
+    final ch = input[i];
+    buf.write(_homophoneFold[ch] ?? ch);
+  }
+  return buf.toString();
+}
+
+const Map<String, String> _homophoneFold = {
+  'ሃ': 'ሀ',
+  'ሐ': 'ሀ', 'ሑ': 'ሁ', 'ሒ': 'ሂ', 'ሓ': 'ሀ', 'ሔ': 'ሄ', 'ሕ': 'ህ', 'ሖ': 'ሆ',
+  'ኀ': 'ሀ', 'ኁ': 'ሁ', 'ኂ': 'ሂ', 'ኃ': 'ሀ', 'ኄ': 'ሄ', 'ኅ': 'ህ', 'ኾ': 'ሆ',
+  'ሠ': 'ሰ', 'ሡ': 'ሱ', 'ሢ': 'ሲ', 'ሣ': 'ሳ', 'ሤ': 'ሴ', 'ሥ': 'ስ', 'ሦ': 'ሶ',
+  'ዐ': 'አ', 'ዑ': 'ኡ', 'ዒ': 'ኢ', 'ዓ': 'አ', 'ዔ': 'ኤ', 'ዕ': 'እ', 'ዖ': 'ኦ',
+  'ኣ': 'አ',
+  'ፀ': 'ጸ', 'ፁ': 'ጹ', 'ፂ': 'ጺ', 'ጻ': 'ጻ', 'ፄ': 'ጼ', 'ፅ': 'ጽ', 'ጾ': 'ጾ',
+};
+
+class LibraryStore extends ChangeNotifier {
+  LibraryStore({this.initialAssetJson});
+
+  final String? initialAssetJson;
+
+  bool _loaded = false;
+  List<BegenaSong> _songs = const [];
+  Map<String, BegenaSong> _songById = const {};
+  Map<String, BegenaBookInfo> _bookById = const {};
+  final Set<String> _savedIds = <String>{};
+  final List<BegenaSetlist> _setlists = <BegenaSetlist>[];
+
+  String _query = '';
+  String? _filterKignit;
+  int? _filterLevel;
+  String? _filterZemari;
+  bool _onlyWithStrings = false;
+  LibrarySort _sort = LibrarySort.titleAsc;
+
+  bool get loaded => _loaded;
+  List<BegenaSong> get allSongs => _songs;
+  Set<String> get savedIds => Set.unmodifiable(_savedIds);
+  List<BegenaSetlist> get setlists => List.unmodifiable(_setlists);
+
+  String get query => _query;
+  String? get filterKignit => _filterKignit;
+  int? get filterLevel => _filterLevel;
+  String? get filterZemari => _filterZemari;
+  bool get onlyWithStrings => _onlyWithStrings;
+  LibrarySort get sort => _sort;
+
+  int get activeFilterCount {
+    var count = 0;
+    if (_filterKignit != null) count++;
+    if (_filterLevel != null) count++;
+    if (_filterZemari != null) count++;
+    if (_onlyWithStrings) count++;
+    return count;
+  }
+
+  BegenaSong? songById(String id) => _songById[id];
+  BegenaBookInfo? bookOf(String id) => _bookById[id];
+
+  bool isSaved(String songId) => _savedIds.contains(songId);
+
+  List<BegenaSong> get savedSongs =>
+      _songs.where((s) => _savedIds.contains(s.id)).toList();
+
+  /// Kignit IDs that exist in the loaded catalog, ordered canonically.
+  List<BegenaKignitMeta> get availableKignits {
+    final present = {for (final s in _songs) s.kignit};
+    return kBegenaKignits.where((k) => present.contains(k.id)).toList();
+  }
+
+  /// Singers ordered by hymn count descending.
+  List<({String nameAm, String nameEn, int count})> get availableZemaris {
+    final counts = <String, int>{};
+    final enMap = <String, String>{};
+    for (final s in _songs) {
+      if (s.zemari.isEmpty) continue;
+      counts[s.zemari] = (counts[s.zemari] ?? 0) + 1;
+      if (s.zemariEn.isNotEmpty) enMap[s.zemari] = s.zemariEn;
+    }
+    final list = counts.entries
+        .map((e) => (
+              nameAm: e.key,
+              nameEn: enMap[e.key] ?? e.key,
+              count: e.value,
+            ))
+        .toList()
+      ..sort((a, b) => b.count.compareTo(a.count));
+    return list;
+  }
+
+  Future<void> load() async {
+    if (_loaded) return;
+    try {
+      final rawJson =
+          initialAssetJson ?? await rootBundle.loadString(_hymnsAssetPath);
+      final parsed = rawJson.length > 32768
+          ? await compute(_decodeLibraryPayload, rawJson)
+          : _decodeLibraryPayload(rawJson);
+      _songs = parsed.songs;
+      _songById = {for (final s in _songs) s.id: s};
+      _bookById = {for (final b in parsed.books) b.id: b};
+    } catch (_) {
+      _songs = const [];
+      _songById = const {};
+      _bookById = const {};
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedRaw = prefs.getStringList(_savedStorageKey) ?? const [];
+      _savedIds
+        ..clear()
+        ..addAll(savedRaw.where(_songById.containsKey));
+
+      final setRaw = prefs.getString(_setlistsStorageKey);
+      if (setRaw != null && setRaw.isNotEmpty) {
+        final decoded = jsonDecode(setRaw) as List;
+        _setlists
+          ..clear()
+          ..addAll(decoded
+              .map((e) =>
+                  BegenaSetlist.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList());
+      }
+    } catch (_) {
+      // Keep empty persisted collections if unreadable.
+    }
+
+    _loaded = true;
+    notifyListeners();
+  }
+
+  List<BegenaSong> filteredSongs({required bool isAmharic}) {
+    final rawLower = _query.trim().toLowerCase();
+    final foldedQ = _foldAmharic(rawLower);
+
+    final out = _songs.where((s) {
+      if (_filterKignit != null && s.kignit != _filterKignit) return false;
+      if (_filterLevel != null && s.level != _filterLevel) return false;
+      if (_filterZemari != null && s.zemari != _filterZemari) return false;
+      if (_onlyWithStrings && !s.hasStrings) return false;
+      if (!s.matchesQuery(foldedQ, rawLower)) return false;
+      return true;
+    }).toList();
+
+    switch (_sort) {
+      case LibrarySort.titleAsc:
+        out.sort((a, b) => isAmharic
+            ? a.title.compareTo(b.title)
+            : a.titleEn.compareTo(b.titleEn));
+      case LibrarySort.withStringsFirst:
+        out.sort((a, b) {
+          final cmp = (b.hasStrings ? 1 : 0).compareTo(a.hasStrings ? 1 : 0);
+          if (cmp != 0) return cmp;
+          return isAmharic
+              ? a.title.compareTo(b.title)
+              : a.titleEn.compareTo(b.titleEn);
+        });
+      case LibrarySort.levelAsc:
+        out.sort((a, b) {
+          final cmp = a.level.compareTo(b.level);
+          if (cmp != 0) return cmp;
+          return isAmharic
+              ? a.title.compareTo(b.title)
+              : a.titleEn.compareTo(b.titleEn);
+        });
+    }
+    return out;
+  }
+
+  void setQuery(String value) {
+    if (_query == value) return;
+    _query = value;
+    notifyListeners();
+  }
+
+  void setFilterKignit(String? kignit) {
+    if (_filterKignit == kignit) return;
+    _filterKignit = kignit;
+    notifyListeners();
+  }
+
+  void setFilterLevel(int? level) {
+    if (_filterLevel == level) return;
+    _filterLevel = level;
+    notifyListeners();
+  }
+
+  void setFilterZemari(String? zemari) {
+    if (_filterZemari == zemari) return;
+    _filterZemari = zemari;
+    notifyListeners();
+  }
+
+  void setOnlyWithStrings(bool value) {
+    if (_onlyWithStrings == value) return;
+    _onlyWithStrings = value;
+    notifyListeners();
+  }
+
+  void applyFilters({
+    String? kignit,
+    int? level,
+    String? zemari,
+    bool? onlyWithStrings,
+  }) {
+    _filterKignit = kignit;
+    _filterLevel = level;
+    _filterZemari = zemari;
+    if (onlyWithStrings != null) _onlyWithStrings = onlyWithStrings;
+    notifyListeners();
+  }
+
+  void resetFilters() {
+    _filterKignit = null;
+    _filterLevel = null;
+    _filterZemari = null;
+    _onlyWithStrings = false;
+    notifyListeners();
+  }
+
+  void cycleSort() {
+    _sort = switch (_sort) {
+      LibrarySort.titleAsc => LibrarySort.withStringsFirst,
+      LibrarySort.withStringsFirst => LibrarySort.levelAsc,
+      LibrarySort.levelAsc => LibrarySort.titleAsc,
+    };
+    notifyListeners();
+  }
+
+  Future<bool> toggleSaved(String songId) async {
+    final added = !_savedIds.contains(songId);
+    if (added) {
+      _savedIds.add(songId);
+    } else {
+      _savedIds.remove(songId);
+    }
+    notifyListeners();
+    await _persistSaved();
+    return added;
+  }
+
+  Future<BegenaSetlist> createSetlist(String name,
+      {String? initialSongId}) async {
+    final trimmed = name.trim();
+    final setlist = BegenaSetlist(
+      id: 'sl-${DateTime.now().microsecondsSinceEpoch}',
+      name: trimmed,
+      songIds: initialSongId != null ? [initialSongId] : const [],
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    _setlists.insert(0, setlist);
+    notifyListeners();
+    await _persistSetlists();
+    return setlist;
+  }
+
+  Future<void> deleteSetlist(String setlistId) async {
+    _setlists.removeWhere((s) => s.id == setlistId);
+    notifyListeners();
+    await _persistSetlists();
+  }
+
+  Future<bool> toggleSongInSetlist(String setlistId, String songId) async {
+    final idx = _setlists.indexWhere((s) => s.id == setlistId);
+    if (idx < 0) return false;
+    final current = _setlists[idx];
+    final ids = [...current.songIds];
+    final added = !ids.contains(songId);
+    if (added) {
+      ids.add(songId);
+    } else {
+      ids.remove(songId);
+    }
+    _setlists[idx] = current.copyWith(songIds: ids);
+    notifyListeners();
+    await _persistSetlists();
+    return added;
+  }
+
+  Future<void> reorderSetlist(
+      String setlistId, int oldIndex, int newIndex) async {
+    final idx = _setlists.indexWhere((s) => s.id == setlistId);
+    if (idx < 0) return;
+    final current = _setlists[idx];
+    final ids = [...current.songIds];
+    if (oldIndex < 0 ||
+        oldIndex >= ids.length ||
+        newIndex < 0 ||
+        newIndex > ids.length) {
+      return;
+    }
+    if (newIndex > oldIndex) newIndex--;
+    final item = ids.removeAt(oldIndex);
+    ids.insert(newIndex, item);
+    _setlists[idx] = current.copyWith(songIds: ids);
+    notifyListeners();
+    await _persistSetlists();
+  }
+
+  Future<void> removeSongFromSetlist(String setlistId, int index) async {
+    final idx = _setlists.indexWhere((s) => s.id == setlistId);
+    if (idx < 0) return;
+    final current = _setlists[idx];
+    if (index < 0 || index >= current.songIds.length) return;
+    final ids = [...current.songIds]..removeAt(index);
+    _setlists[idx] = current.copyWith(songIds: ids);
+    notifyListeners();
+    await _persistSetlists();
+  }
+
+  List<BegenaSong> songsForSetlist(BegenaSetlist setlist) {
+    final out = <BegenaSong>[];
+    for (final id in setlist.songIds) {
+      final song = _songById[id];
+      if (song != null) out.add(song);
+    }
+    return out;
+  }
+
+  int setlistRetuneCount(BegenaSetlist setlist) {
+    final songs = songsForSetlist(setlist);
+    if (songs.length <= 1) return 0;
+    var retunes = 0;
+    for (var i = 1; i < songs.length; i++) {
+      if (songs[i].kignit != songs[i - 1].kignit) retunes++;
+    }
+    return retunes;
+  }
+
+  List<String> setlistDistinctKignits(BegenaSetlist setlist) {
+    final seen = <String>{};
+    final out = <String>[];
+    for (final s in songsForSetlist(setlist)) {
+      if (seen.add(s.kignit)) out.add(s.kignit);
+    }
+    return out;
+  }
+
+  List<SetlistKignitGroup> groupSetlistByKignit(BegenaSetlist setlist) {
+    final songs = songsForSetlist(setlist);
+    if (songs.isEmpty) return const [];
+    final groups = <SetlistKignitGroup>[];
+    var curKignit = songs.first.kignit;
+    var curList = <BegenaSong>[songs.first];
+    var startIdx = 0;
+    for (var i = 1; i < songs.length; i++) {
+      if (songs[i].kignit == curKignit) {
+        curList.add(songs[i]);
+      } else {
+        groups.add(SetlistKignitGroup(
+          kignit: curKignit,
+          songs: curList,
+          startIndex: startIdx,
+          isFirstGroup: groups.isEmpty,
+        ));
+        curKignit = songs[i].kignit;
+        curList = <BegenaSong>[songs[i]];
+        startIdx = i;
+      }
+    }
+    groups.add(SetlistKignitGroup(
+      kignit: curKignit,
+      songs: curList,
+      startIndex: startIdx,
+      isFirstGroup: groups.isEmpty,
+    ));
+    return groups;
+  }
+
+  Future<void> _persistSaved() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_savedStorageKey, _savedIds.toList());
+    } catch (_) {}
+  }
+
+  Future<void> _persistSetlists() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _setlistsStorageKey,
+        jsonEncode(_setlists.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+}
+
+({List<BegenaBookInfo> books, List<BegenaSong> songs}) _decodeLibraryPayload(
+    String rawJson) {
+  final root = jsonDecode(rawJson) as Map<String, dynamic>;
+  final books = (root['books'] as List? ?? const [])
+      .map((e) => BegenaBookInfo.fromJson(Map<String, dynamic>.from(e as Map)))
+      .toList();
+  final songs = (root['songs'] as List? ?? const [])
+      .map((e) => BegenaSong.fromJson(Map<String, dynamic>.from(e as Map)))
+      .toList();
+  return (books: books, songs: songs);
+}

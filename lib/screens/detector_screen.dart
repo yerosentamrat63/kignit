@@ -8,6 +8,7 @@ import '../core/audio_analyzer.dart';
 import '../core/history_store.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
+import '../services/analytics_service.dart';
 import '../services/audio_input_service.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/kignit_header.dart';
@@ -192,6 +193,11 @@ class _DetectorScreenState extends State<DetectorScreen> {
       _nameController.clear();
       _savedFlash = false;
     });
+    AnalyticsService.instance.logDetection(
+      method: 'mic',
+      kignit: results.isNotEmpty ? results.first.kignit.id.name : 'none',
+      toneCount: totalNotes,
+    );
   }
 
   Future<void> _pickAndLoadFile() async {
@@ -321,6 +327,13 @@ class _DetectorScreenState extends State<DetectorScreen> {
         _nameController.clear();
         _savedFlash = false;
       });
+      AnalyticsService.instance.logDetection(
+        method: 'file',
+        kignit: result.matches.isNotEmpty
+            ? result.matches.first.kignit.id.name
+            : 'none',
+        toneCount: result.totalNotes,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
