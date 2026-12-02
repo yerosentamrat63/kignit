@@ -4,6 +4,7 @@ import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/kignit_header.dart';
+import '../widgets/kignit_notice.dart';
 
 class ReferenceScreen extends StatefulWidget {
   const ReferenceScreen({
@@ -177,17 +178,11 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           ),
         ],
 
-        const SizedBox(height: 18),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            s.refTip,
-            style: KignitTheme.mono(
-              fontSize: 11.5,
-              color: c.mute,
-              height: 1.6,
-            ),
-          ),
+        const SizedBox(height: 16),
+        CollapsibleTipBanner(
+          icon: Icons.lightbulb_outline_rounded,
+          title: s.refTipTitle,
+          body: s.refTip,
         ),
       ],
     );

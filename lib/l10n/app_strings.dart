@@ -28,14 +28,18 @@ class AppStrings {
       ? 'አቁምና ውጤት እይ (${seconds.toStringAsFixed(1)}ሰ)'
       : 'Stop & Analyze (${seconds.toStringAsFixed(1)}s)';
   String get uploadBtn => isAmharic ? 'ፋይል ምረጥ' : 'Upload Audio';
+  String get speakerHintTitle =>
+      isAmharic ? 'በሌላ መተግበሪያ እየተጫወተ ነው?' : 'Playing from another app?';
   String get speakerHint => isAmharic
-      ? 'መዝሙሩ በሌላ መተግበሪያ እየተጫወተም መለየት ይችላሉ — በሳምሰንግ ሙዚቃ ወይም በዩቲዩብ ሙዚቃ ይክፈቱና «መዝሙር አዳምጥ»ን ይጫኑ፤ ከስፒከሩ የሚወጣውን ድምፅ ያዳምጣል።'
-      : 'You can also detect a mezmur playing in another app — start it on Samsung Music or YouTube Music, then press "Listen to Mezmur" and it will listen to what\'s playing from the speaker.';
+      ? 'በሳምሰንግ ሙዚቃ ወይም በዩቲዩብ ሙዚቃ ይክፈቱና «መዝሙር አዳምጥ»ን ይጫኑ — ከስፒከሩ የሚሰማውን ያዳምጣል።'
+      : 'Start the mezmur on YouTube Music or Samsung Music, then press Listen — it captures audio from your speaker.';
   String get liveInputLabel => isAmharic ? 'ቀጥታ ድምፅ' : 'Live input';
   String get noClearPitch => isAmharic ? '… ግልጽ ድምፅ የለም' : '… no clear pitch';
+  String get lowMicTitle =>
+      isAmharic ? 'ድምፁ በጣም ዝቅተኛ ነው' : 'Mic level is very low';
   String get lowMicWarning => isAmharic
-      ? 'ድምፁ በጣም ደካማ ነው — ማይክሮፎኑ በደንብ እየሰማ አይደለም። ከስፒከር የሚጫወት ከሆነ ድምፁን ከፍ ያድርጉ ወይም ስልኩን ያቅርቡ።'
-      : 'Mic level is very low — nothing is reaching it. If music is playing from the speaker, try turning the volume up or moving the phone closer.';
+      ? 'ከስፒከር የሚጫወት ከሆነ ድምፁን ከፍ ያድርጉ ወይም ስልኩን ያቅርቡ።'
+      : 'Turn the speaker volume up or move your phone a little closer.';
   String get loadingAudio => isAmharic ? 'ፋይሉን በመክፈት ላይ…' : 'Loading audio…';
   String get analyzingSegment =>
       isAmharic ? 'ቅኝቱን በመፈለግ ላይ' : 'Analyzing segment';
@@ -51,24 +55,26 @@ class AppStrings {
   String pitchDistributionLabel(int count) => isAmharic
       ? 'የተሰሙ ድምፆች · $count ኖታዎች'
       : 'Pitch distribution · $count notes';
+  String toneProgressTitle(int count) => isAmharic
+      ? (count >= 600 ? 'ጥሩ ናሙና · $count ኖታ' : 'ተጨማሪ ድምፅ ያስፈልጋል · $count / 900+')
+      : (count >= 600 ? 'Strong sample · $count tones' : 'Low sample · $count / 900+ tones');
   String get aimLongerTip => isAmharic
-      ? 'ትክክለኛ ውጤት ለማግኘት ቢያንስ 900–1000+ ድምፆች እንዲሰሙ ረዘም ያለ ክፍል ያዳምጡ ወይም ይምረጡ።'
-      : 'For a reliable detection aim for 900–1000+ detected tones — record or select a longer segment.';
+      ? 'ለትክክለኛ ውጤት 900–1000+ ድምፆች እንዲሰሙ ረዘም ያለ ክፍል ይምረጡ።'
+      : 'Record or select a slightly longer clip for the sharpest match.';
   String get detectedKignitHeading =>
       isAmharic ? 'የተገኘው ቅኝት' : 'Detected Kignit';
   String get adjustSegmentBtn =>
       isAmharic ? '← ክፍሉን አስተካክል' : '← Adjust segment';
   String get saveToHistoryLabel =>
       isAmharic ? 'ወደ ታሪክ አስቀምጥ' : 'Save to history';
+  String get noNotesTitle =>
+      isAmharic ? 'ምንም ድምፅ አልተሰማም' : 'No clear melody heard';
   String get noNotesWarning => isAmharic
-      ? 'ምንም ድምፅ አልተሰማም — ቅረጻው በጣም አጭር ወይም ጸጥ ያለ ሊሆን ይችላል። ረዘም አድርገው እንደገና ይሞክሩ።'
-      : 'No notes were detected — this capture was likely too short or silent. Consider listening longer before saving.';
+      ? 'ቅረጻው አጭር ወይም ጸጥ ያለ ሊሆን ይችላል። ረዘም አድርገው እንደገና ይሞክሩ።'
+      : 'This capture was too short or quiet — try recording a bit longer.';
   String get mezmurNameHint =>
       isAmharic ? 'የመዝሙሩ ስም (አማራጭ)' : 'Mezmur name (optional)';
   String get saveBtn => isAmharic ? 'አስቀምጥ' : 'Save';
-  String get saveTip => isAmharic
-      ? 'ምክር፦ ለትክክለኛ ውጤት 900–1000+ ድምፆች እስኪሰበሰቡ ያዳምጡ።'
-      : 'Tip: aim for 900–1000+ detected notes for the most reliable kignit.';
   String get savedToHistory =>
       isAmharic ? 'በታሪክ ውስጥ ተቀምጧል ✓' : 'Saved to history ✓';
   String get matchWord => isAmharic ? 'መመሳሰል' : 'match';
@@ -83,9 +89,11 @@ class AppStrings {
   String get tonicLabel => isAmharic ? 'መነሻ ድምፅ' : 'Tonic';
   String get scaleWord => isAmharic ? 'ቅኝት' : 'Scale';
   String get semitonesWord => 'semitones';
+  String get refTipTitle =>
+      isAmharic ? 'ለተሻለ የቅኝት መለየት ምክር' : 'Tip for accurate detection';
   String get refTip => isAmharic
-      ? 'ከጀርባ ድምፅ ነጻ የሆነ ከ10–30 ሰከንድ ግልጽ የክራር ወይም የበገና ዜማ ሲኖር የተሻለ ውጤት ይሰጣል።'
-      : 'Best results with a clear kirar or begena melody, minimal background noise, and 10–30 seconds of playback.';
+      ? 'ከጀርባ ድምፅ ነጻ የሆነ 10–30 ሰከንድ ግልጽ የክራር ወይም የበገና ዜማ ይጠቀሙ።'
+      : 'Play a clear 10–30s solo kirar or begena phrase in a quiet space.';
 
   // Tuner Screen
   String get tunerEyebrow => isAmharic ? 'መቃኛ' : 'Tuner';

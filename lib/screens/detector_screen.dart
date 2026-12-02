@@ -11,6 +11,7 @@ import '../l10n/app_strings.dart';
 import '../services/audio_input_service.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/kignit_header.dart';
+import '../widgets/kignit_notice.dart';
 import '../widgets/match_result_card.dart';
 import '../widgets/note_ring_painter.dart';
 import '../widgets/waveform_cropper.dart';
@@ -502,53 +503,19 @@ class _DetectorScreenState extends State<DetectorScreen> {
             _status == DetectorStatus.done ||
             _status == DetectorStatus.error) ...[
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.line, width: 1),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: Icon(
-                    Icons.info_outline_rounded,
-                    size: 18,
-                    color: c.acc,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    s.speakerHint,
-                    style: KignitTheme.mono(
-                      fontSize: 11.5,
-                      color: c.mute,
-                      height: 1.65,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          CollapsibleTipBanner(
+            icon: Icons.volume_up_rounded,
+            title: s.speakerHintTitle,
+            body: s.speakerHint,
           ),
         ],
 
         if (_error != null) ...[
           const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: c.dangerBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: c.dangerBorder, width: 1),
-            ),
-            child: Text(
-              _error!,
-              style: KignitTheme.mono(fontSize: 12.5, color: c.dangerFg),
-            ),
+          KignitNoticeBanner(
+            icon: Icons.error_outline_rounded,
+            title: _error!,
+            tone: KignitNoticeTone.warning,
           ),
         ],
 
@@ -789,14 +756,12 @@ class _DetectorScreenState extends State<DetectorScreen> {
             ),
           ),
           if (_liveLevel < 0.01 && _elapsed > 2.0) ...[
-            const SizedBox(height: 10),
-            Text(
-              s.lowMicWarning,
-              style: KignitTheme.mono(
-                fontSize: 11.5,
-                color: c.mute,
-                height: 1.55,
-              ),
+            const SizedBox(height: 12),
+            KignitNoticeBanner(
+              icon: Icons.mic_off_rounded,
+              title: s.lowMicTitle,
+              body: s.lowMicWarning,
+              tone: KignitNoticeTone.warning,
             ),
           ],
         ],
@@ -958,17 +923,12 @@ class _DetectorScreenState extends State<DetectorScreen> {
               letterSpacing: s.isAmharic ? 0.5 : 1.4,
             ),
           ),
-          if (totalNotes < 600) ...[
-            const SizedBox(height: 6),
-            Text(
-              s.aimLongerTip,
-              style: KignitTheme.mono(
-                fontSize: 11.5,
-                color: c.mute,
-                height: 1.5,
-              ),
-            ),
-          ],
+          const SizedBox(height: 10),
+          ToneConfidenceBanner(
+            totalNotes: totalNotes,
+            title: s.toneProgressTitle(totalNotes),
+            subtitle: s.aimLongerTip,
+          ),
           const SizedBox(height: 14),
           SizedBox(
             height: 120,
@@ -1045,14 +1005,12 @@ class _DetectorScreenState extends State<DetectorScreen> {
             ),
           ),
           if (entry.totalNotes == 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              s.noNotesWarning,
-              style: KignitTheme.mono(
-                fontSize: 11.5,
-                color: c.dangerFg,
-                height: 1.5,
-              ),
+            const SizedBox(height: 10),
+            KignitNoticeBanner(
+              icon: Icons.music_off_rounded,
+              title: s.noNotesTitle,
+              body: s.noNotesWarning,
+              tone: KignitNoticeTone.warning,
             ),
           ],
           const SizedBox(height: 10),
@@ -1118,13 +1076,6 @@ class _DetectorScreenState extends State<DetectorScreen> {
               ),
             ],
           ),
-          if (entry.totalNotes > 0 && entry.totalNotes < 600) ...[
-            const SizedBox(height: 8),
-            Text(
-              s.saveTip,
-              style: KignitTheme.mono(fontSize: 11, color: c.mute),
-            ),
-          ],
         ],
       ),
     );
