@@ -52,34 +52,6 @@ class KignitTag extends StatelessWidget {
   }
 }
 
-class DifficultyDots extends StatelessWidget {
-  const DifficultyDots({super.key, required this.level});
-
-  final int level;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.kignit;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(3, (i) {
-        final on = i < level;
-        return Padding(
-          padding: EdgeInsets.only(right: i < 2 ? 2.5 : 0),
-          child: Container(
-            width: 5,
-            height: 5,
-            decoration: BoxDecoration(
-              color: on ? c.acc : c.track,
-              shape: BoxShape.circle,
-            ),
-          ),
-        );
-      }),
-    );
-  }
-}
-
 class KignitCircleBtn extends StatelessWidget {
   const KignitCircleBtn({
     super.key,

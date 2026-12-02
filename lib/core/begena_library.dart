@@ -8,7 +8,7 @@ const String _savedStorageKey = 'kignit-saved-hymns';
 const String _setlistsStorageKey = 'kignit-setlists';
 const String _hymnsAssetPath = 'assets/data/begena_hymns.json';
 
-enum LibrarySort { titleAsc, withStringsFirst, levelAsc }
+enum LibrarySort { titleAsc, withStringsFirst }
 
 class BegenaKignitMeta {
   const BegenaKignitMeta({
@@ -315,7 +315,6 @@ class LibraryStore extends ChangeNotifier {
 
   String _query = '';
   String? _filterKignit;
-  int? _filterLevel;
   String? _filterZemari;
   bool _onlyWithStrings = false;
   LibrarySort _sort = LibrarySort.titleAsc;
@@ -327,7 +326,6 @@ class LibraryStore extends ChangeNotifier {
 
   String get query => _query;
   String? get filterKignit => _filterKignit;
-  int? get filterLevel => _filterLevel;
   String? get filterZemari => _filterZemari;
   bool get onlyWithStrings => _onlyWithStrings;
   LibrarySort get sort => _sort;
@@ -335,7 +333,6 @@ class LibraryStore extends ChangeNotifier {
   int get activeFilterCount {
     var count = 0;
     if (_filterKignit != null) count++;
-    if (_filterLevel != null) count++;
     if (_filterZemari != null) count++;
     if (_onlyWithStrings) count++;
     return count;
@@ -426,7 +423,6 @@ class LibraryStore extends ChangeNotifier {
 
     final out = _songs.where((s) {
       if (_filterKignit != null && s.kignit != _filterKignit) return false;
-      if (_filterLevel != null && s.level != _filterLevel) return false;
       if (_filterZemari != null && s.zemari != _filterZemari) return false;
       if (_onlyWithStrings && !s.hasStrings) return false;
       if (!s.matchesQuery(foldedQ, compactFoldedQ, rawLower, phoneticQ)) {
@@ -448,14 +444,6 @@ class LibraryStore extends ChangeNotifier {
               ? a.title.compareTo(b.title)
               : a.titleEn.compareTo(b.titleEn);
         });
-      case LibrarySort.levelAsc:
-        out.sort((a, b) {
-          final cmp = a.level.compareTo(b.level);
-          if (cmp != 0) return cmp;
-          return isAmharic
-              ? a.title.compareTo(b.title)
-              : a.titleEn.compareTo(b.titleEn);
-        });
     }
     return out;
   }
@@ -469,12 +457,6 @@ class LibraryStore extends ChangeNotifier {
   void setFilterKignit(String? kignit) {
     if (_filterKignit == kignit) return;
     _filterKignit = kignit;
-    notifyListeners();
-  }
-
-  void setFilterLevel(int? level) {
-    if (_filterLevel == level) return;
-    _filterLevel = level;
     notifyListeners();
   }
 
@@ -492,12 +474,10 @@ class LibraryStore extends ChangeNotifier {
 
   void applyFilters({
     String? kignit,
-    int? level,
     String? zemari,
     bool? onlyWithStrings,
   }) {
     _filterKignit = kignit;
-    _filterLevel = level;
     _filterZemari = zemari;
     if (onlyWithStrings != null) _onlyWithStrings = onlyWithStrings;
     notifyListeners();
@@ -505,7 +485,6 @@ class LibraryStore extends ChangeNotifier {
 
   void resetFilters() {
     _filterKignit = null;
-    _filterLevel = null;
     _filterZemari = null;
     _onlyWithStrings = false;
     notifyListeners();
@@ -514,8 +493,7 @@ class LibraryStore extends ChangeNotifier {
   void cycleSort() {
     _sort = switch (_sort) {
       LibrarySort.titleAsc => LibrarySort.withStringsFirst,
-      LibrarySort.withStringsFirst => LibrarySort.levelAsc,
-      LibrarySort.levelAsc => LibrarySort.titleAsc,
+      LibrarySort.withStringsFirst => LibrarySort.titleAsc,
     };
     notifyListeners();
   }

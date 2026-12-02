@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/begena_library.dart';
 import 'core/history_store.dart';
@@ -23,41 +22,9 @@ import 'widgets/coach_mark_overlay.dart';
 import 'widgets/floating_dock.dart';
 import 'widgets/grain_overlay.dart';
 
-Future<void> _migrateLegacyPrefsIfNeeded() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('kignit-legacy-migrated') == true) return;
-    if (prefs.containsKey('kignit-history')) {
-      await prefs.setBool('kignit-legacy-migrated', true);
-      return;
-    }
-    const channel = MethodChannel('com.kignit.app/audio_decoder');
-    final raw = await channel.invokeMethod<Map<Object?, Object?>>('importLegacyPrefs');
-    if (raw != null && raw.isNotEmpty) {
-      for (final entry in raw.entries) {
-        final key = entry.key as String?;
-        final val = entry.value;
-        if (key == null || val == null) continue;
-        if (val is String) {
-          await prefs.setString(key, val);
-        } else if (val is bool) {
-          await prefs.setBool(key, val);
-        } else if (val is int) {
-          await prefs.setInt(key, val);
-        }
-      }
-      await prefs.setBool('kignit-legacy-migrated', true);
-    }
-  } catch (_) {
-    // Non-Android / legacy app not installed.
-  }
-}
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-
-  await _migrateLegacyPrefsIfNeeded();
 
   final settings = SettingsStore();
   final history = HistoryStore();

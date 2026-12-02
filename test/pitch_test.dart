@@ -79,6 +79,9 @@ void main() {
         (k) => k.id == KignitId.tizitaMajor,
       );
       expect(scaleIntervals(tizitaMajor), [2, 2, 3, 2, 3]);
+      expect(formatScaleSteps(tizitaMajor), '1 – 1 – 1½ – 1 – 1½');
+      final ambassel = kignits.firstWhere((k) => k.id == KignitId.ambassel);
+      expect(formatScaleSteps(ambassel), '½ – 2 – 1 – ½ – 2');
       expect(scaleNotes(tizitaMajor, 0), ['C', 'D', 'E', 'G', 'A', 'C′']);
       expect(
         scaleNotes(tizitaMajor, 0, amharic: true),

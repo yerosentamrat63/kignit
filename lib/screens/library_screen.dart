@@ -343,9 +343,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     children: [
                       _QuickChip(
                         label: s.filterAll,
-                        selected: store.filterKignit == null &&
-                            store.filterLevel == null &&
-                            !store.onlyWithStrings,
+                        selected:
+                            store.filterKignit == null && !store.onlyWithStrings,
                         onTap: () => store.resetFilters(),
                       ),
                       const SizedBox(width: 6),
@@ -365,14 +364,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ),
                         ),
                       ],
-                      const SizedBox(width: 6),
-                      _QuickChip(
-                        label: s.levelBeginner,
-                        selected: store.filterLevel == 1,
-                        onTap: () => store.setFilterLevel(
-                          store.filterLevel == 1 ? null : 1,
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -670,8 +661,6 @@ class _SongRowCard extends StatelessWidget {
                     Row(
                       children: [
                         KignitTag(kignitId: song.kignit, isAmharic: isAmharic),
-                        const SizedBox(width: 6),
-                        DifficultyDots(level: song.level),
                         if (song.hasStrings) ...[
                           const SizedBox(width: 6),
                           Icon(
@@ -893,7 +882,6 @@ class LibraryFiltersSheet extends StatefulWidget {
 
 class _LibraryFiltersSheetState extends State<LibraryFiltersSheet> {
   String? _kignit;
-  int? _level;
   String? _zemari;
   bool _onlyStrings = false;
 
@@ -901,7 +889,6 @@ class _LibraryFiltersSheetState extends State<LibraryFiltersSheet> {
   void initState() {
     super.initState();
     _kignit = widget.libraryStore.filterKignit;
-    _level = widget.libraryStore.filterLevel;
     _zemari = widget.libraryStore.filterZemari;
     _onlyStrings = widget.libraryStore.onlyWithStrings;
   }
@@ -909,7 +896,6 @@ class _LibraryFiltersSheetState extends State<LibraryFiltersSheet> {
   int _previewCount() {
     return widget.libraryStore.allSongs.where((s) {
       if (_kignit != null && s.kignit != _kignit) return false;
-      if (_level != null && s.level != _level) return false;
       if (_zemari != null && s.zemari != _zemari) return false;
       if (_onlyStrings && !s.hasStrings) return false;
       return true;
@@ -961,7 +947,6 @@ class _LibraryFiltersSheetState extends State<LibraryFiltersSheet> {
               TextButton(
                 onPressed: () => setState(() {
                   _kignit = null;
-                  _level = null;
                   _zemari = null;
                   _onlyStrings = false;
                 }),
@@ -1001,31 +986,6 @@ class _LibraryFiltersSheetState extends State<LibraryFiltersSheet> {
                               () => _kignit = _kignit == k.id ? null : k.id),
                         ),
                     ],
-                  ),
-                  const SizedBox(height: 18),
-                  _SheetLabel(text: s.filterLevelHeading),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: c.seg,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Row(
-                      children: [
-                        _LevelSegBtn(
-                          label: s.filterAll,
-                          selected: _level == null,
-                          onTap: () => setState(() => _level = null),
-                        ),
-                        for (var lvl = 1; lvl <= 3; lvl++)
-                          _LevelSegBtn(
-                            label: s.levelLabel(lvl),
-                            selected: _level == lvl,
-                            onTap: () => setState(() => _level = lvl),
-                          ),
-                      ],
-                    ),
                   ),
                   const SizedBox(height: 14),
                   Material(
@@ -1080,13 +1040,11 @@ class _LibraryFiltersSheetState extends State<LibraryFiltersSheet> {
               onPressed: () {
                 widget.libraryStore.applyFilters(
                   kignit: _kignit,
-                  level: _level,
                   zemari: _zemari,
                   onlyWithStrings: _onlyStrings,
                 );
                 AnalyticsService.instance.logFilterApplied(
                   kignit: _kignit,
-                  level: _level,
                   onlyWithStrings: _onlyStrings,
                 );
                 Navigator.of(context).pop();
@@ -1164,47 +1122,6 @@ class _FilterPill extends StatelessWidget {
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: selected ? c.onAcc : c.ink,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LevelSegBtn extends StatelessWidget {
-  const _LevelSegBtn({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.kignit;
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? c.card : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: KignitTheme.display(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: selected ? c.ink : c.mute,
             ),
           ),
         ),

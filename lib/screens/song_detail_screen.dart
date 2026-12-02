@@ -147,10 +147,8 @@ class SongDetailScreen extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       KignitTag(kignitId: song.kignit, isAmharic: s.isAmharic),
-                      DifficultyDots(level: song.level),
                       Text(
                         [
-                          s.levelLabel(song.level),
                           if (bookName.isNotEmpty) bookName,
                           s.pageShort(song.page),
                         ].join(' · '),

@@ -89,7 +89,6 @@ class AppStrings {
       : 'The six Ethiopian modal scales (kignit) used in kirar and begena music.';
   String get tonicLabel => isAmharic ? 'መነሻ ድምፅ' : 'Tonic';
   String get scaleWord => isAmharic ? 'ቅኝት' : 'Scale';
-  String get semitonesWord => 'semitones';
   String get refTipTitle =>
       isAmharic ? 'ለተሻለ የቅኝት መለየት ምክር' : 'Tip for accurate detection';
   String get refTip => isAmharic
@@ -243,7 +242,7 @@ class AppStrings {
       isAmharic ? 'መዝሙሮችን ይፈልጉ' : 'Search hymns & strings';
   String get coachLibSearchBody => isAmharic
       ? 'በመዝሙር ስም፣ በዘማሪ ወይም በቅኝት ይፈልጉ እና ያጣሩ።'
-      : 'Search by title, zemari, or lyrics, and filter by kignit or level.';
+      : 'Search by title, zemari, or lyrics, and filter by kignit.';
   String get coachLibSetlistsTitle =>
       isAmharic ? 'የእኔ መዝሙሮች' : 'Saved & Setlists';
   String get coachLibSetlistsBody => isAmharic
@@ -294,14 +293,6 @@ class AppStrings {
       isAmharic ? 'መዝሙር፣ ዘማሪ ወይም ቃላት ይፈልጉ…' : 'Search title, zemari or lyrics…';
   String get filterAll => isAmharic ? 'ሁሉም' : 'All';
   String get filterWithStrings => isAmharic ? 'ክር ቁጥር ያላቸው' : 'With Strings';
-  String get levelBeginner => isAmharic ? 'ጀማሪ' : 'Beginner';
-  String get levelIntermediate => isAmharic ? 'መካከለኛ' : 'Intermediate';
-  String get levelAdvanced => isAmharic ? 'ከፍተኛ' : 'Advanced';
-  String levelLabel(int lvl) => switch (lvl) {
-        1 => levelBeginner,
-        2 => levelIntermediate,
-        _ => levelAdvanced,
-      };
   String hymnCountLabel(int count) {
     if (isAmharic) return '$count መዝሙሮች';
     return '$count ${count == 1 ? 'hymn' : 'hymns'}';
@@ -309,7 +300,6 @@ class AppStrings {
 
   String sortLabel(String mode) => switch (mode) {
         'withStringsFirst' => isAmharic ? 'ቅድሚያ ቁጥር' : 'Strings 1st',
-        'levelAsc' => isAmharic ? 'በደረጃ' : 'By Level',
         _ => isAmharic ? 'ሀ–ፐ' : 'A–Z',
       };
   String get noMatchingHymns =>
@@ -320,7 +310,6 @@ class AppStrings {
   String get filtersTitle => isAmharic ? 'ማጣሪያ' : 'Filters';
   String get filterReset => isAmharic ? 'አጽዳ' : 'Reset';
   String get filterKignitHeading => isAmharic ? 'ቅኝት' : 'Kignit';
-  String get filterLevelHeading => isAmharic ? 'ደረጃ' : 'Level';
   String get filterSingerHeading => isAmharic ? 'ዘማሪ' : 'Singer';
   String showHymnsBtn(int count) => isAmharic
       ? '$count መዝሙሮችን አሳይ'

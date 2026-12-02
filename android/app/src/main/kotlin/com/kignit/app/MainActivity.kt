@@ -1,11 +1,9 @@
 package com.kignit.app
 
-import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
@@ -48,39 +46,10 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
-                } else if (call.method == "importLegacyPrefs") {
-                    result.success(importLegacyPrefsFromFinder())
                 } else {
                     result.notImplemented()
                 }
             }
-    }
-
-    private fun importLegacyPrefsFromFinder(): Map<String, Any?> {
-        val result = mutableMapOf<String, Any?>()
-        return try {
-            val uri = Uri.parse("content://com.kignit.finder.legacy_prefs/all")
-            val cursor = contentResolver.query(uri, null, null, null, null) ?: return result
-            cursor.use { c ->
-                val keyIdx = c.getColumnIndex("key")
-                val typeIdx = c.getColumnIndex("type")
-                val valIdx = c.getColumnIndex("value")
-                while (c.moveToNext()) {
-                    val key = c.getString(keyIdx) ?: continue
-                    val type = c.getString(typeIdx) ?: "string"
-                    val cleanKey = key.removePrefix("flutter.")
-                    when (type) {
-                        "string" -> result[cleanKey] = c.getString(valIdx)
-                        "bool" -> result[cleanKey] = c.getInt(valIdx) != 0
-                        "long", "int" -> result[cleanKey] = c.getLong(valIdx)
-                    }
-                }
-            }
-            android.util.Log.i("KignitMigration", "Imported ${result.size} legacy keys from com.kignit.finder")
-            result
-        } catch (_: Exception) {
-            result
-        }
     }
 
     private fun decodeAudioToMonoPcm16(

@@ -168,10 +168,12 @@ void main() {
     expect(find.text('2 hymns'), findsOneWidget);
     expect(find.text('ስለ ቸርነትህ'), findsNothing);
 
-    // Open Filter Sheet -> Reset -> Show all 3
+    // Open Filter Sheet -> confirm no Level filter -> Reset -> Show all 3
     await tester.tap(find.byKey(const Key('library-filter-btn')));
     await tester.pumpAndSettle();
     expect(find.text('Filters'), findsOneWidget);
+    expect(find.text('LEVEL'), findsNothing);
+    expect(find.text('Beginner'), findsNothing);
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show 3 hymns'));

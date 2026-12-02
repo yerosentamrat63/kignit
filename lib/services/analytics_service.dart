@@ -101,12 +101,10 @@ class AnalyticsService {
 
   void logFilterApplied({
     String? kignit,
-    int? level,
     bool onlyWithStrings = false,
   }) =>
       _log('library_filter', {
         'kignit': ?kignit,
-        'level': ?level,
         'with_strings': onlyWithStrings ? 1 : 0,
       });
 }

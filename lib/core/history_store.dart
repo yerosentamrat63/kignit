@@ -47,19 +47,20 @@ class HistoryEntry {
       };
 
   factory HistoryEntry.fromJson(Map<String, dynamic> json) {
-    final methodStr = json['method'] as String? ?? 'mic';
+    final methodStr = json['method']?.toString() ?? 'mic';
     return HistoryEntry(
-      id: json['id'] as String,
-      timestamp: (json['timestamp'] as num).toInt(),
+      id: (json['id'] ?? '').toString(),
+      timestamp: (json['timestamp'] as num? ?? 0).toInt(),
       method: methodStr == 'file' ? DetectionMethod.file : DetectionMethod.mic,
-      fileName: json['fileName'] as String?,
-      name: json['name'] as String?,
+      fileName: json['fileName']?.toString(),
+      name: json['name']?.toString(),
       duration: (json['duration'] as num?)?.toDouble(),
-      matches: (json['matches'] as List? ?? [])
-          .map((e) => KignitMatch.fromJson(Map<String, dynamic>.from(e as Map)))
+      matches: (json['matches'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => KignitMatch.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
       histogram: (json['histogram'] as List? ?? List.filled(12, 0))
-          .map((e) => (e as num).toDouble())
+          .map((e) => (e as num? ?? 0).toDouble())
           .toList(),
       totalNotes: (json['totalNotes'] as num? ?? 0).toInt(),
     );
@@ -80,10 +81,22 @@ class HistoryStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
       if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw) as List;
-        _entries = decoded
-            .map((e) => HistoryEntry.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final parsed = <HistoryEntry>[];
+          for (final item in decoded) {
+            if (item is Map) {
+              try {
+                parsed.add(
+                  HistoryEntry.fromJson(Map<String, dynamic>.from(item)),
+                );
+              } catch (_) {}
+            }
+          }
+          _entries = parsed;
+        } else {
+          _entries = [];
+        }
       } else {
         _entries = [];
       }

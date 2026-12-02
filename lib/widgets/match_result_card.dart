@@ -120,7 +120,7 @@ class DetailedMatchCard extends StatelessWidget {
     final c = context.kignit;
     final pct = (match.score * 100).clamp(0, 100).round();
     final tonicName = strings.pitchNames[match.tonic];
-    final intervals = scaleIntervals(match.kignit);
+    final stepsLabel = formatScaleSteps(match.kignit);
     final notes = scaleNotes(
       match.kignit,
       match.tonic,
@@ -219,19 +219,9 @@ class DetailedMatchCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    match.kignit.localizedDescription(strings.isAmharic),
-                    style: KignitTheme.mono(
-                      fontSize: 12,
-                      color: c.mute,
-                      height: 1.55,
-                    ),
-                  ),
                   const SizedBox(height: 12),
                   Text(
-                    '${strings.scaleWord} · ${intervals.join(' – ')} ${strings.semitonesWord}'
-                        .toUpperCase(),
+                    '${strings.scaleWord} · $stepsLabel'.toUpperCase(),
                     style: KignitTheme.mono(
                       fontSize: 10,
                       fontWeight: FontWeight.w500,

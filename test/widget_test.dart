@@ -167,6 +167,8 @@ void main() {
 
     await scrollDownTo(tester, find.text('Tizita (Major)').first);
     expect(find.text('Tizita (Major)'), findsWidgets);
+    expect(find.textContaining('1 – 1 – 1½ – 1 – 1½'), findsWidgets);
+    expect(find.textContaining('Melancholic variant'), findsNothing);
 
     // Save to history
     await tester.scrollUntilVisible(

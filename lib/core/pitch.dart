@@ -354,3 +354,12 @@ List<int> scaleIntervals(KignitTemplate template) {
   }
   return ints;
 }
+
+/// Formats scale intervals in whole/half tone steps (e.g. `1 – 1 – 1½ – 1 – 1½`).
+String formatScaleSteps(KignitTemplate template) {
+  return scaleIntervals(template).map((s) {
+    if (s % 2 == 0) return '${s ~/ 2}';
+    if (s == 1) return '½';
+    return '${s ~/ 2}½';
+  }).join(' – ');
+}

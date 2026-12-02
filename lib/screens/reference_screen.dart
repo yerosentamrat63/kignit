@@ -204,7 +204,7 @@ class _KignitReferenceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.kignit;
-    final intervals = scaleIntervals(template);
+    final stepsLabel = formatScaleSteps(template);
     final degrees = scaleDegrees(template);
     final notes = scaleNotes(
       template,
@@ -259,8 +259,7 @@ class _KignitReferenceCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '${strings.scaleWord} · ${intervals.join(' – ')} ${strings.semitonesWord}'
-                .toUpperCase(),
+            '${strings.scaleWord} · $stepsLabel'.toUpperCase(),
             style: KignitTheme.mono(
               fontSize: 10.5,
               fontWeight: FontWeight.w500,
