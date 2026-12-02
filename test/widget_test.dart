@@ -232,7 +232,7 @@ void main() {
     await tester.tap(find.text('አማርኛ'));
     await tester.pumpAndSettle();
     expect(ctx.settings.isAmharic, isTrue);
-    expect(find.text('የመለየት ታሪክ'), findsOneWidget);
+    expect(find.text('የቅኝት ታሪክ'), findsOneWidget);
   });
 
   testWidgets('Audio file upload -> waveform cropper -> isolate analysis',

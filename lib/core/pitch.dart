@@ -219,7 +219,7 @@ const List<KignitTemplate> kignits = [
     name: 'Tizita (Minor)',
     amharic: 'ትዝታ (ደቂቅ)',
     description: 'Melancholic variant of Tizita.',
-    descriptionAm: 'የትዝታ ሐዘን የተሞላበት ዓይነት።',
+    descriptionAm: 'ለስለስ ያለና ሐዘን አዘል የትዝታ ዓይነት።',
     profile: [5, 0, 0, 3, 0, 3, 0, 4, 0, 0, 3, 0],
   ),
   KignitTemplate(
@@ -253,7 +253,7 @@ const List<KignitTemplate> kignits = [
     amharic: 'አንቺሆዬ',
     description:
         'Playful, spirited mode found in Ethiopian folk and church music.',
-    descriptionAm: 'በኢትዮጵያ ባህላዊና ቤተክርስቲያን ሙዚቃ ውስጥ የሚገኝ ደማቅ ቅኝት።',
+    descriptionAm: 'በኢትዮጵያ ባህላዊና መንፈሳዊ ዜማዎች ውስጥ የሚዘወተር ደማቅ ቅኝት።',
     profile: [5, 3, 0, 0, 0, 3, 3, 0, 3, 0, 0, 0],
   ),
 ];
