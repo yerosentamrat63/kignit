@@ -82,29 +82,29 @@ class AppStrings {
       : 'The six Ethiopian modal scales (kignit) used in kirar and begena music.';
   String get tonicLabel => isAmharic ? 'መነሻ ድምፅ' : 'Tonic';
   String get scaleWord => isAmharic ? 'ቅኝት' : 'Scale';
-  String get semitonesWord => isAmharic ? 'ግማሽ ቃናዎች' : 'semitones';
+  String get semitonesWord => 'semitones';
   String get refTip => isAmharic
       ? 'ከጀርባ ድምፅ ነጻ የሆነ ከ10–30 ሰከንድ ግልጽ የክራር ወይም የበገና ዜማ ሲኖር የተሻለ ውጤት ይሰጣል።'
       : 'Best results with a clear kirar or begena melody, minimal background noise, and 10–30 seconds of playback.';
 
   // Tuner Screen
   String get tunerEyebrow => isAmharic ? 'መቃኛ' : 'Tuner';
-  String get tunerTitleA => isAmharic ? 'ክሮማቲክ' : 'Chromatic';
+  String get tunerTitleA => 'Chromatic';
   String get tunerTitleB => isAmharic ? 'መቃኛ' : 'Tuner';
   String get startTunerBtn => isAmharic ? 'መቃኛውን ጀምር' : 'Start Tuner';
   String get stopTunerBtn => isAmharic ? 'መቃኛውን አቁም' : 'Stop Tuner';
   String centsStatusLabel(int cents) {
     if (cents.abs() <= 3) {
-      return isAmharic ? 'ሴንት · ትክክል ነው' : 'Cents · In tune';
+      return isAmharic ? 'Cents · ትክክል ነው' : 'Cents · In tune';
     }
     if (cents > 0) {
-      return isAmharic ? 'ሴንት · ከፍ ብሏል' : 'Cents · Sharp';
+      return isAmharic ? 'Cents · ከፍ ብሏል' : 'Cents · Sharp';
     }
-    return isAmharic ? 'ሴንት · ዝቅ ብሏል' : 'Cents · Flat';
+    return isAmharic ? 'Cents · ዝቅ ብሏል' : 'Cents · Flat';
   }
 
-  String get freqLabel => isAmharic ? 'ድግግሞሽ' : 'Frequency';
-  String get hzUnit => isAmharic ? 'ኸርዝ' : 'Hz';
+  String get freqLabel => 'Frequency';
+  String get hzUnit => 'Hz';
 
   // History Screen
   String get historyEyebrow => isAmharic ? 'ታሪክ' : 'History';
@@ -155,7 +155,7 @@ class AppStrings {
           (
             title: 'በጆሮ ይቃኙ',
             body:
-                'ክሮማቲክ መቃኛው እያንዳንዱ ድምፅ ምን ያህል ከፍ ወይም ዝቅ እንዳለ በሴንት ያሳያል።',
+                'Chromatic መቃኛው እያንዳንዱ ድምፅ ምን ያህል ከፍ ወይም ዝቅ እንዳለ በ Cents ያሳያል።',
           ),
           (
             title: 'ቅኝቶችን ይወቁ',
@@ -208,7 +208,7 @@ class AppStrings {
       ? (name: 'ቅኝቶች', desc: 'ሁሉንም ቅኝቶች በመነሻ ድምፅ ይመልከቱ')
       : (name: 'Scales', desc: 'Browse every kignit by tonic');
   ({String name, String desc}) get dockSummaryTuner => isAmharic
-      ? (name: 'መቃኛ', desc: 'ማንኛውንም ድምፅ በሴንት ይለኩ')
+      ? (name: 'መቃኛ', desc: 'ማንኛውንም ድምፅ በ Cents ይለኩ')
       : (name: 'Tuner', desc: 'Check any pitch in cents');
   ({String name, String desc}) get dockSummaryHistory => isAmharic
       ? (name: 'ታሪክ', desc: 'ያለፉ ውጤቶችን ይመልከቱ')
