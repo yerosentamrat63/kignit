@@ -186,6 +186,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Scales'));
     await tester.pumpAndSettle();
     expect(find.text('Tizita (Major)'), findsOneWidget);
+    expect(find.textContaining('Nostalgic, sweet pentatonic mode'), findsNothing);
     await scrollDownTo(tester, find.text('Ambassel'));
     expect(find.text('Ambassel'), findsOneWidget);
 

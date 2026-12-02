@@ -45,7 +45,6 @@ class SongDetailScreen extends StatelessWidget {
 
         final isSaved = libraryStore.isSaved(song.id);
         final meta = kignitMetaOf(song.kignit);
-        final bookName = libraryStore.bookOf(song.book)?.label(s.isAmharic) ?? '';
         final noteNames = meta.intervals
             .map((i) => s.pitchNames[i % 12])
             .join(' ');
@@ -147,18 +146,6 @@ class SongDetailScreen extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       KignitTag(kignitId: song.kignit, isAmharic: s.isAmharic),
-                      Text(
-                        [
-                          if (bookName.isNotEmpty) bookName,
-                          s.pageShort(song.page),
-                        ].join(' · '),
-                        style: KignitTheme.mono(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w400,
-                          color: c.mute,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
                     ],
                   ),
 

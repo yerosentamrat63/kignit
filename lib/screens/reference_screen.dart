@@ -248,16 +248,7 @@ class _KignitReferenceCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            template.localizedDescription(strings.isAmharic),
-            style: KignitTheme.mono(
-              fontSize: strings.isAmharic ? 13 : 12.5,
-              color: c.mute,
-              height: 1.6,
-            ),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Text(
             '${strings.scaleWord} · $stepsLabel'.toUpperCase(),
             style: KignitTheme.mono(

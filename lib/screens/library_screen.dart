@@ -148,11 +148,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
         final topPad = MediaQuery.viewPaddingOf(context).top;
         final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
 
-        return Stack(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
                 // Fixed header + search + chips area
                 Padding(
                   padding: EdgeInsets.fromLTRB(20, topPad + 16, 20, 0),
@@ -418,7 +416,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 ),
 
-                // Songs list or empty state
+                // Songs list + right-hand alphabet rail (strictly below meta row)
                 Expanded(
                   child: !store.loaded
                       ? const SizedBox.shrink()
@@ -467,84 +465,87 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 ),
                               ),
                             )
-                          : ListView.builder(
-                              controller: _scrollCtrl,
-                              padding: EdgeInsets.fromLTRB(
-                                20,
-                                0,
-                                railLetters.length > 3 ? 34 : 20,
-                                108 + bottomPad,
-                              ),
-                              itemCount: items.length,
-                              itemBuilder: (context, idx) {
-                                final item = items[idx];
-                                switch (item) {
-                                  case _LibHeaderItem(:final letter):
-                                    return SizedBox(
-                                      height: 30,
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          letter,
-                                          style: KignitTheme.mono(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: c.mute,
-                                            letterSpacing: 1.2,
+                          : Stack(
+                              children: [
+                                ListView.builder(
+                                  controller: _scrollCtrl,
+                                  padding: EdgeInsets.fromLTRB(
+                                    20,
+                                    0,
+                                    railLetters.length > 3 ? 34 : 20,
+                                    108 + bottomPad,
+                                  ),
+                                  itemCount: items.length,
+                                  itemBuilder: (context, idx) {
+                                    final item = items[idx];
+                                    switch (item) {
+                                      case _LibHeaderItem(:final letter):
+                                        return SizedBox(
+                                          height: 30,
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              letter,
+                                              style: KignitTheme.mono(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: c.mute,
+                                                letterSpacing: 1.2,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                      ),
-                                    );
-                                  case _LibSongItem(:final song):
-                                    return SizedBox(
-                                      height: 78,
-                                      child: Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 7),
-                                        child: _SongRowCard(
-                                          song: song,
-                                          isAmharic: s.isAmharic,
-                                          isSaved: store.isSaved(song.id),
-                                          onTap: () => _openSong(song),
-                                          onToggleSave: () {
-                                            final next =
-                                                !store.isSaved(song.id);
-                                            store.toggleSaved(song.id);
-                                            AnalyticsService.instance
-                                                .logToggleSaved(
-                                              songId: song.id,
-                                              saved: next,
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                }
-                              },
+                                        );
+                                      case _LibSongItem(:final song):
+                                        return SizedBox(
+                                          height: 78,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                                bottom: 7),
+                                            child: _SongRowCard(
+                                              song: song,
+                                              isAmharic: s.isAmharic,
+                                              isSaved: store.isSaved(song.id),
+                                              onTap: () => _openSong(song),
+                                              onToggleSave: () {
+                                                final next =
+                                                    !store.isSaved(song.id);
+                                                store.toggleSaved(song.id);
+                                                AnalyticsService.instance
+                                                    .logToggleSaved(
+                                                  songId: song.id,
+                                                  saved: next,
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        );
+                                    }
+                                  },
+                                ),
+                                if (railLetters.length > 3)
+                                  Positioned(
+                                    right: 4,
+                                    top: 4,
+                                    bottom: 112 + bottomPad,
+                                    child: _AlphabetRail(
+                                      letters: railLetters,
+                                      onSelectLetter: (l) {
+                                        final offset = letterOffsets[l];
+                                        if (offset != null &&
+                                            _scrollCtrl.hasClients) {
+                                          final max = _scrollCtrl
+                                              .position.maxScrollExtent;
+                                          _scrollCtrl.jumpTo(
+                                              offset.clamp(0.0, max));
+                                        }
+                                      },
+                                    ),
+                                  ),
+                              ],
                             ),
                 ),
               ],
-            ),
-
-            // Quick-jump Alphabet / Fidel Rail
-            if (railLetters.length > 3)
-              Positioned(
-                right: 4,
-                top: topPad + 245,
-                bottom: 112 + bottomPad,
-                child: _AlphabetRail(
-                  letters: railLetters,
-                  onSelectLetter: (l) {
-                    final offset = letterOffsets[l];
-                    if (offset != null && _scrollCtrl.hasClients) {
-                      final max = _scrollCtrl.position.maxScrollExtent;
-                      _scrollCtrl.jumpTo(offset.clamp(0.0, max));
-                    }
-                  },
-                ),
-              ),
-          ],
-        );
+            );
       },
     );
   }
@@ -572,15 +573,21 @@ class _QuickChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
           child: Text(
             label,
+            textHeightBehavior: const TextHeightBehavior(
+              applyHeightToFirstAscent: false,
+              applyHeightToLastDescent: false,
+            ),
             style: KignitTheme.display(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: selected ? c.onAcc : c.ink,
-              height: 1.1,
+              height: 1.0,
             ),
           ),
         ),

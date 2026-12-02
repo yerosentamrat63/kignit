@@ -180,10 +180,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3 hymns'), findsOneWidget);
 
-    // Open song detail -> verify string chips & lyrics -> Tune for this song
+    // Open song detail -> verify string chips & lyrics & no book/page meta -> Tune for this song
     await tester.tap(find.text('በጌቴ ሴማኒ'));
     await tester.pumpAndSettle();
     expect(find.text('String numbers'), findsOneWidget);
+    expect(find.textContaining('Begena Book 1'), findsNothing);
+    expect(find.textContaining('p. 1'), findsNothing);
     expect(find.text('423'), findsNWidgets(2));
     expect(find.text('Tune for this song'), findsOneWidget);
 
