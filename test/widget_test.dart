@@ -41,6 +41,23 @@ class FakeAudioInputService implements AudioInputService {
   Future<DecodedAudioFile?> pickAndDecodeAudioFile() async => nextFile;
 
   @override
+  Future<DecodedAudioFile> decodeAudioFile(
+    String path, {
+    String? displayName,
+    int? startMs,
+    int? endMs,
+  }) async {
+    return nextFile ??
+        DecodedAudioFile(
+          fileName: displayName ?? 'sample.wav',
+          samples: Float32List(16000),
+          sampleRate: 16000,
+          durationSeconds: 1.0,
+          sourcePath: path,
+        );
+  }
+
+  @override
   void dispose() {}
 }
 

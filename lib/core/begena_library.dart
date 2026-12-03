@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String _savedStorageKey = 'kignit-saved-hymns';
 const String _setlistsStorageKey = 'kignit-setlists';
+const String _customSongsStorageKey = 'kignit-custom-hymns';
 const String _hymnsAssetPath = 'assets/data/begena_hymns.json';
 
 enum LibrarySort { titleAsc, withStringsFirst }
@@ -212,6 +213,20 @@ class BegenaSong {
       lyrics: rawLyrics.map((e) => e.toString()).toList(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'titleEn': titleEn,
+        'zemari': zemari,
+        'zemariEn': zemariEn,
+        'kignit': kignit,
+        'level': level,
+        'book': book,
+        'page': page,
+        'strings': strings,
+        'lyrics': lyrics,
+      };
 }
 
 class BegenaSetlist {
@@ -391,6 +406,22 @@ class LibraryStore extends ChangeNotifier {
 
     try {
       final prefs = await SharedPreferences.getInstance();
+      final customRaw = prefs.getString(_customSongsStorageKey);
+      if (customRaw != null && customRaw.isNotEmpty) {
+        final decodedCustom = jsonDecode(customRaw) as List;
+        final customSongs = decodedCustom
+            .map(
+              (e) => BegenaSong.fromJson(Map<String, dynamic>.from(e as Map)),
+            )
+            .toList();
+        if (customSongs.isNotEmpty) {
+          final existingIds = {for (final s in _songs) s.id};
+          final newOnes = customSongs.where((c) => !existingIds.contains(c.id));
+          _songs = [...newOnes, ..._songs];
+          _songById = {for (final s in _songs) s.id: s};
+        }
+      }
+
       final savedRaw = prefs.getStringList(_savedStorageKey) ?? const [];
       _savedIds
         ..clear()
@@ -636,6 +667,30 @@ class LibraryStore extends ChangeNotifier {
       isFirstGroup: groups.isEmpty,
     ));
     return groups;
+  }
+
+  Future<void> addCustomSong(BegenaSong song, {bool markSaved = true}) async {
+    _songs = [song, ..._songs.where((s) => s.id != song.id)];
+    _songById = {for (final s in _songs) s.id: s};
+    if (markSaved) {
+      _savedIds.add(song.id);
+    }
+    notifyListeners();
+    await _persistCustomSongs();
+    if (markSaved) {
+      await _persistSaved();
+    }
+  }
+
+  Future<void> _persistCustomSongs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final customOnes = _songs.where((s) => s.id.startsWith('yt-') || s.id.startsWith('custom-')).toList();
+      await prefs.setString(
+        _customSongsStorageKey,
+        jsonEncode(customOnes.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {}
   }
 
   Future<void> _persistSaved() async {

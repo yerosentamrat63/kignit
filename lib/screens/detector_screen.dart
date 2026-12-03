@@ -5,17 +5,21 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../core/audio_analyzer.dart';
+import '../core/begena_library.dart';
 import '../core/history_store.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../services/analytics_service.dart';
 import '../services/audio_input_service.dart';
+import '../services/youtube_service.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/kignit_header.dart';
 import '../widgets/kignit_notice.dart';
 import '../widgets/match_result_card.dart';
 import '../widgets/note_ring_painter.dart';
 import '../widgets/waveform_cropper.dart';
+import 'string_extract_screen.dart';
+import 'youtube_search_screen.dart';
 
 enum DetectorStatus {
   idle,
@@ -52,6 +56,9 @@ class DetectorScreen extends StatefulWidget {
     required this.audioInput,
     required this.historyStore,
     required this.onOpenLanguage,
+    this.libraryStore,
+    this.youtubeService,
+    this.onTuneForSong,
     this.isTabActive = true,
     this.globeKey,
     this.ringKey,
@@ -61,6 +68,9 @@ class DetectorScreen extends StatefulWidget {
   final AppStrings strings;
   final AudioInputService audioInput;
   final HistoryStore historyStore;
+  final LibraryStore? libraryStore;
+  final YouTubeService? youtubeService;
+  final void Function(BegenaSong song)? onTuneForSong;
   final VoidCallback onOpenLanguage;
   final bool isTabActive;
   final Key? globeKey;
@@ -82,6 +92,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
   double _liveFreq = 0.0;
 
   DecodedAudioFile? _loadedAudio;
+  YouTubeClipSelection? _youtubeClip;
   Float32List _waveformPeaks = Float32List(0);
   double _segmentStart = 0.0;
   double _segmentEnd = 100.0;
@@ -231,6 +242,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
 
       setState(() {
         _loadedAudio = decoded;
+        _youtubeClip = null;
         _waveformPeaks = peaks;
         _segmentStart = 0.0;
         _segmentEnd = initialEnd;
@@ -245,6 +257,91 @@ class _DetectorScreenState extends State<DetectorScreen> {
         _status = DetectorStatus.error;
       });
     }
+  }
+
+  Future<void> _openYouTubeSearch() async {
+    final yt = widget.youtubeService;
+    final lib = widget.libraryStore;
+    final onTune = widget.onTuneForSong;
+    if (yt == null || lib == null || onTune == null) return;
+
+    if (_status == DetectorStatus.recording) {
+      await _stopRecording();
+    }
+
+    if (!mounted) return;
+    final clip = await Navigator.of(context).push<YouTubeClipSelection>(
+      MaterialPageRoute<YouTubeClipSelection>(
+        builder: (_) => YouTubeSearchScreen(
+          strings: widget.strings,
+          youtubeService: yt,
+          audioInput: widget.audioInput,
+          libraryStore: lib,
+          onOpenLanguage: widget.onOpenLanguage,
+          onTuneForSong: onTune,
+        ),
+      ),
+    );
+    if (!mounted || clip == null) return;
+
+    final audio = clip.decodedAudio;
+    final duration = audio.durationSeconds > 0
+        ? audio.durationSeconds
+        : audio.samples.length / math.max(1, audio.sampleRate);
+    final peaks = computeWaveformPeaks(audio.samples, 140);
+    setState(() {
+      _error = null;
+      _matches = [];
+      _pendingEntry = null;
+      _loadedAudio = audio;
+      _youtubeClip = clip;
+      _waveformPeaks = peaks;
+      _segmentStart = 0.0;
+      _segmentEnd = 100.0;
+      _selectedDuration = math.min(duration, maxSegmentSeconds.toDouble());
+      _histogram = List<double>.filled(12, 0.0);
+      _status = DetectorStatus.cropping;
+    });
+  }
+
+  void _openStringExtractor() {
+    final audio = _loadedAudio;
+    final lib = widget.libraryStore;
+    final onTune = widget.onTuneForSong;
+    if (audio == null || lib == null || onTune == null) return;
+
+    final total = audio.samples.length;
+    final startIdx = ((_segmentStart.clamp(0, 100) / 100.0) * total).floor();
+    final endIdx = ((_segmentEnd.clamp(0, 100) / 100.0) * total).floor();
+    final sliced = endIdx > startIdx
+        ? DecodedAudioFile(
+            fileName: audio.fileName,
+            samples: Float32List.sublistView(audio.samples, startIdx, endIdx),
+            sampleRate: audio.sampleRate,
+            durationSeconds: (endIdx - startIdx) / math.max(1, audio.sampleRate),
+            sourcePath: audio.sourcePath,
+          )
+        : audio;
+
+    final rangeLabel = _youtubeClip != null
+        ? _youtubeClip!.rangeLabel
+        : '${_formatTime((_segmentStart / 100.0) * audio.durationSeconds)} – ${_formatTime((_segmentEnd / 100.0) * audio.durationSeconds)}';
+
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => StringExtractScreen.fromDecodedAudio(
+            audio: sliced,
+            rangeLabel: rangeLabel,
+            strings: widget.strings,
+            libraryStore: lib,
+            onOpenLanguage: widget.onOpenLanguage,
+            onTuneForSong: onTune,
+            knownMatch: _matches.isNotEmpty ? _matches.first : null,
+          ),
+        ),
+      ),
+    );
   }
 
   void _handleStartChange(double value) {
@@ -508,6 +605,45 @@ class _DetectorScreenState extends State<DetectorScreen> {
                   ),
                 ),
               ),
+              if (widget.youtubeService != null &&
+                  widget.libraryStore != null &&
+                  widget.onTuneForSong != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 56,
+                  child: OutlinedButton.icon(
+                    onPressed: _status == DetectorStatus.recording ||
+                            _status == DetectorStatus.analyzing
+                        ? null
+                        : _openYouTubeSearch,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: c.ink,
+                      disabledForegroundColor: c.mute.withValues(alpha: 0.5),
+                      side: BorderSide(
+                        color: _status == DetectorStatus.recording
+                            ? c.acc.withValues(alpha: 0.35)
+                            : c.acc,
+                        width: 1.5,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                    ),
+                    icon: const Icon(Icons.smart_display_rounded, size: 22),
+                    label: Text(
+                      s.findOnYouTubeBtn,
+                      style: KignitTheme.display(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: _status == DetectorStatus.recording
+                            ? c.mute
+                            : c.ink,
+                        letterSpacing: -0.17,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ],
         ),
@@ -649,28 +785,58 @@ class _DetectorScreenState extends State<DetectorScreen> {
                 ),
               ),
               if (_loadedAudio != null)
-                TextButton(
-                  onPressed: () =>
-                      setState(() => _status = DetectorStatus.cropping),
-                  style: TextButton.styleFrom(
-                    foregroundColor: c.ink,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (widget.libraryStore != null &&
+                        widget.onTuneForSong != null)
+                      TextButton(
+                        onPressed: _openStringExtractor,
+                        style: TextButton.styleFrom(
+                          foregroundColor: c.ink,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(color: c.chipBorder, width: 1),
+                          ),
+                        ),
+                        child: Text(
+                          s.extractStringsBtn,
+                          style: KignitTheme.mono(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => _status = DetectorStatus.cropping),
+                      style: TextButton.styleFrom(
+                        foregroundColor: c.ink,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: c.chipBorder, width: 1),
+                        ),
+                      ),
+                      child: Text(
+                        s.adjustSegmentBtn,
+                        style: KignitTheme.mono(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: c.ink,
+                        ),
+                      ),
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: c.chipBorder, width: 1),
-                    ),
-                  ),
-                  child: Text(
-                    s.adjustSegmentBtn,
-                    style: KignitTheme.mono(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: c.ink,
-                    ),
-                  ),
+                  ],
                 ),
             ],
           ),
@@ -800,15 +966,55 @@ class _DetectorScreenState extends State<DetectorScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(
-                  audio.fileName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KignitTheme.mono(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: c.ink,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_youtubeClip != null) ...[
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.sage.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${s.ytLoadedFromYt} · ${_youtubeClip!.rangeLabel}',
+                              style: KignitTheme.mono(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.sage,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: () => setState(() {
+                              _youtubeClip = null;
+                              _loadedAudio = null;
+                              _status = DetectorStatus.idle;
+                            }),
+                            child: Icon(Icons.close_rounded,
+                                size: 16, color: c.mute),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Text(
+                      audio.fileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KignitTheme.mono(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
@@ -907,6 +1113,31 @@ class _DetectorScreenState extends State<DetectorScreen> {
               ),
             ],
           ),
+          if (widget.libraryStore != null && widget.onTuneForSong != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 46,
+              child: OutlinedButton.icon(
+                onPressed: _openStringExtractor,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.ink,
+                  side: BorderSide(color: c.chipBorder, width: 1.2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(23),
+                  ),
+                ),
+                icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+                label: Text(
+                  s.extractStringsBtn,
+                  style: KignitTheme.display(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

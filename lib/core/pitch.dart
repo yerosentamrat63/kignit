@@ -61,6 +61,7 @@ YinResult? yinDetect(
   Float64List buf,
   int sampleRate, {
   double minFreq = 40,
+  double? maxFreq,
   double threshold = 0.1,
 }) {
   final size = buf.length;
@@ -69,6 +70,10 @@ YinResult? yinDetect(
   // Keep at least one full period inside the window for reliable detection.
   maxLag = math.min(maxLag, size ~/ 2);
   if (maxLag < 2) return null;
+
+  final minLag = maxFreq != null
+      ? math.max(2, (sampleRate / maxFreq).floor()).clamp(2, maxLag)
+      : 2;
 
   final windowLen = size - maxLag;
   final d = Float64List(maxLag + 1);
@@ -92,7 +97,7 @@ YinResult? yinDetect(
 
   // Absolute threshold, stepping down to the local minimum
   var tau = -1;
-  for (var t = 2; t <= maxLag; t++) {
+  for (var t = minLag; t <= maxLag; t++) {
     if (dNorm[t] < threshold) {
       while (t + 1 <= maxLag && dNorm[t + 1] < dNorm[t]) {
         t++;

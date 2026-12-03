@@ -3,10 +3,11 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'audio_preprocessor.dart';
 import 'pitch.dart';
 
 const int maxSegmentSeconds = 120;
-const int analysisSampleRate = 4000;
+const int analysisSampleRate = kAnalysisSampleRate;
 
 class SegmentAnalysisResult {
   const SegmentAnalysisResult({
@@ -40,29 +41,10 @@ Float32List computeWaveformPeaks(Float32List samples, int bucketCount) {
   return peaks;
 }
 
-/// Downsamples mono samples from [fromRate] to [toRate] using block averaging.
+/// Resamples mono samples from [fromRate] to [toRate] with anti-alias LPF
+/// + linear interpolation.
 Float64List downsample(Float32List data, int fromRate, int toRate) {
-  if (fromRate == toRate) {
-    final out = Float64List(data.length);
-    for (var i = 0; i < data.length; i++) {
-      out[i] = data[i];
-    }
-    return out;
-  }
-  final ratio = fromRate / toRate;
-  final len = (data.length / ratio).floor();
-  final out = Float64List(len);
-  for (var i = 0; i < len; i++) {
-    final start = (i * ratio).floor();
-    final end = math.min(((i + 1) * ratio).floor(), data.length);
-    if (end <= start) continue;
-    var sum = 0.0;
-    for (var j = start; j < end; j++) {
-      sum += data[j];
-    }
-    out[i] = sum / (end - start);
-  }
-  return out;
+  return resampleLinearWithAntiAlias(data, fromRate, toRate);
 }
 
 /// Synchronous analysis helper (also used directly inside the worker isolate).
@@ -80,9 +62,13 @@ SegmentAnalysisResult analyzeSamplesSync(
       ? Float32List.sublistView(samples, startSample, endSample)
       : Float32List(0);
 
-  final segmentData = downsample(slice, sampleRate, analysisSampleRate);
-  const windowSize = 1024;
-  const hop = 256;
+  final segmentData = preprocessAudioForAnalysis(
+    slice,
+    sampleRate,
+    targetSampleRate: analysisSampleRate,
+  );
+  const windowSize = 2048;
+  const hop = 512;
 
   final hist = List<double>.filled(12, 0.0);
   if (segmentData.length <= windowSize) {
@@ -95,17 +81,32 @@ SegmentAnalysisResult analyzeSamplesSync(
     );
   }
 
+  final globalRms = computeBufferRms(segmentData, 0, segmentData.length);
+  final rmsGate = math.max(0.008, globalRms * 0.18);
   final totalWindows = math.max(1, (segmentData.length - windowSize) ~/ hop);
   final windowBuf = Float64List(windowSize);
   var lastReportPct = -1;
+  var detectedFrames = 0;
 
   for (var i = 0; i + windowSize < segmentData.length; i += hop) {
     for (var j = 0; j < windowSize; j++) {
       windowBuf[j] = segmentData[i + j];
     }
-    final freq = autoCorrelate(windowBuf, analysisSampleRate);
-    if (freq > 60 && freq < 1500) {
-      hist[freqToPitchClass(freq)] += 1;
+
+    final frameRms = computeBufferRms(windowBuf, 0, windowSize);
+    if (frameRms >= rmsGate) {
+      final yin = yinDetect(
+        windowBuf,
+        analysisSampleRate,
+        minFreq: 55,
+        maxFreq: 1600,
+        threshold: 0.22,
+      );
+      if (yin != null && yin.freq > 60 && yin.freq < 1500) {
+        final weight = (1.0 - yin.clarity).clamp(0.15, 1.0);
+        hist[freqToPitchClass(yin.freq)] += weight;
+        detectedFrames++;
+      }
     }
 
     if (onProgress != null) {
@@ -120,11 +121,10 @@ SegmentAnalysisResult analyzeSamplesSync(
 
   onProgress?.call(100);
   final matches = matchKignit(hist).take(5).toList();
-  final totalNotes = hist.fold<int>(0, (sum, v) => sum + v.round());
   return SegmentAnalysisResult(
     histogram: hist,
     matches: matches,
-    totalNotes: totalNotes,
+    totalNotes: detectedFrames,
   );
 }
 

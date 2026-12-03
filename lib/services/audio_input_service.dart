@@ -26,18 +26,26 @@ class DecodedAudioFile {
     required this.samples,
     required this.sampleRate,
     required this.durationSeconds,
+    this.sourcePath,
   });
 
   final String fileName;
   final Float32List samples;
   final int sampleRate;
   final double durationSeconds;
+  final String? sourcePath;
 }
 
 abstract class AudioInputService {
   Future<void> startMicStream(void Function(AudioFrame frame) onFrame);
   Future<void> stopMicStream();
   Future<DecodedAudioFile?> pickAndDecodeAudioFile();
+  Future<DecodedAudioFile> decodeAudioFile(
+    String path, {
+    String? displayName,
+    int? startMs,
+    int? endMs,
+  });
   void dispose();
 }
 
@@ -173,13 +181,25 @@ class PlatformAudioInputService implements AudioInputService {
     if (path == null || path.isEmpty) {
       throw Exception('Could not access selected audio file');
     }
+    return decodeAudioFile(path, displayName: picked.name);
+  }
 
+  @override
+  Future<DecodedAudioFile> decodeAudioFile(
+    String path, {
+    String? displayName,
+    int? startMs,
+    int? endMs,
+  }) async {
+    final args = <String, dynamic>{
+      'path': path,
+      'targetSampleRate': analysisSampleRate,
+      'startMs': ?startMs,
+      'endMs': ?endMs,
+    };
     final result = await _decoderChannel.invokeMapMethod<String, dynamic>(
       'decodeAudioFile',
-      {
-        'path': path,
-        'targetSampleRate': analysisSampleRate,
-      },
+      args,
     );
     if (result == null) {
       throw Exception('Audio decoding returned no data');
@@ -196,11 +216,13 @@ class PlatformAudioInputService implements AudioInputService {
       samples[i] = byteData.getInt16(i * 2, Endian.little) / 32768.0;
     }
 
+    final fallbackName = path.split(RegExp(r'[/\\]')).last;
     return DecodedAudioFile(
-      fileName: picked.name,
+      fileName: displayName ?? fallbackName,
       samples: samples,
       sampleRate: sampleRate,
       durationSeconds: duration,
+      sourcePath: path,
     );
   }
 
