@@ -1,7 +1,0 @@
-services:
-  - type: web
-    name: kignit-yt-dlp
-    runtime: docker
-    plan: free
-    healthCheckPath: /health
-    autoDeploy: true

@@ -62,13 +62,30 @@ SegmentAnalysisResult analyzeSamplesSync(
       ? Float32List.sublistView(samples, startSample, endSample)
       : Float32List(0);
 
+  onProgress?.call(3);
   final segmentData = preprocessAudioForAnalysis(
     slice,
     sampleRate,
     targetSampleRate: analysisSampleRate,
   );
-  const windowSize = 2048;
-  const hop = 512;
+  onProgress?.call(8);
+  return analyzePreprocessedSync(
+    segmentData,
+    progressOffset: 8,
+    onProgress: onProgress,
+  );
+}
+
+/// Fast YIN pitch-class accumulation over already preprocessed [kAnalysisSampleRate] PCM.
+/// Caps evaluation at ~450 evenly spaced 1024-sample (64 ms) frames so even
+/// 120-second clips complete in well under 1 second on mobile CPUs.
+SegmentAnalysisResult analyzePreprocessedSync(
+  Float64List segmentData, {
+  int progressOffset = 0,
+  void Function(int progress)? onProgress,
+}) {
+  const windowSize = 1024;
+  const maxWindows = 450;
 
   final hist = List<double>.filled(12, 0.0);
   if (segmentData.length <= windowSize) {
@@ -81,12 +98,14 @@ SegmentAnalysisResult analyzeSamplesSync(
     );
   }
 
+  final hop = math.max(512, (segmentData.length - windowSize) ~/ maxWindows);
   final globalRms = computeBufferRms(segmentData, 0, segmentData.length);
   final rmsGate = math.max(0.008, globalRms * 0.18);
   final totalWindows = math.max(1, (segmentData.length - windowSize) ~/ hop);
   final windowBuf = Float64List(windowSize);
   var lastReportPct = -1;
   var detectedFrames = 0;
+  var windowIndex = 0;
 
   for (var i = 0; i + windowSize < segmentData.length; i += hop) {
     for (var j = 0; j < windowSize; j++) {
@@ -110,13 +129,15 @@ SegmentAnalysisResult analyzeSamplesSync(
     }
 
     if (onProgress != null) {
-      final windowIndex = i ~/ hop;
-      final pct = ((windowIndex / totalWindows) * 100).round().clamp(0, 99);
+      final span = 99 - progressOffset;
+      final pct = progressOffset +
+          ((windowIndex / totalWindows) * span).round().clamp(0, span);
       if (pct >= lastReportPct + 3) {
         lastReportPct = pct;
         onProgress(pct);
       }
     }
+    windowIndex++;
   }
 
   onProgress?.call(100);
@@ -171,7 +192,14 @@ Future<SegmentAnalysisResult> analyzeSegmentInIsolate({
   required void Function(int pct) onProgress,
 }) async {
   final receivePort = ReceivePort();
+  final errorPort = ReceivePort();
   final completer = Completer<SegmentAnalysisResult>();
+
+  final errSub = errorPort.listen((err) {
+    if (!completer.isCompleted) {
+      completer.completeError(Exception('Segment analysis failed: $err'));
+    }
+  });
 
   final sub = receivePort.listen((message) {
     if (message is int) {
@@ -197,7 +225,7 @@ Future<SegmentAnalysisResult> analyzeSegmentInIsolate({
   });
 
   final transferable = TransferableTypedData.fromList([samples]);
-  await Isolate.spawn(
+  final isolate = await Isolate.spawn(
     _isolateEntry,
     _IsolateRequest(
       sendPort: receivePort.sendPort,
@@ -206,12 +234,17 @@ Future<SegmentAnalysisResult> analyzeSegmentInIsolate({
       startPct: startPct,
       endPct: endPct,
     ),
+    onError: errorPort.sendPort,
+    errorsAreFatal: true,
   );
 
   try {
     return await completer.future;
   } finally {
     await sub.cancel();
+    await errSub.cancel();
     receivePort.close();
+    errorPort.close();
+    isolate.kill(priority: Isolate.immediate);
   }
 }

@@ -1,11 +1,9 @@
 package com.kignit.app
 
-import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
@@ -27,13 +25,6 @@ class MainActivity : FlutterActivity() {
     private val channelName = "com.kignit.app/audio_decoder"
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    private var previewPlayer: MediaPlayer? = null
-    private var previewPreparing = false
-    private var previewDurationMs = 0
-    private var previewPendingSeekMs: Int? = null
-    private var previewLastError: String? = null
-    private var previewSource: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -70,170 +61,9 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
-                    "startAudioPreview" -> {
-                        val source = call.argument<String>("url")
-                        val positionMs = call.argument<Number>("positionMs")?.toInt() ?: 0
-                        if (source.isNullOrBlank()) {
-                            result.error("INVALID_ARGS", "Preview URL or path is required", null)
-                            return@setMethodCallHandler
-                        }
-                        startPreview(source, positionMs, result)
-                    }
-
-                    "pauseAudioPreview" -> {
-                        try {
-                            val player = previewPlayer
-                            if (player != null && !previewPreparing && player.isPlaying) {
-                                player.pause()
-                            }
-                            result.success(previewStateMap())
-                        } catch (e: Exception) {
-                            result.error("PREVIEW_ERROR", e.message, null)
-                        }
-                    }
-
-                    "seekAudioPreview" -> {
-                        val positionMs = call.argument<Number>("positionMs")?.toInt() ?: 0
-                        try {
-                            val player = previewPlayer
-                            if (player == null) {
-                                previewPendingSeekMs = positionMs
-                            } else if (previewPreparing) {
-                                previewPendingSeekMs = positionMs
-                            } else {
-                                player.seekTo(max(0, positionMs))
-                            }
-                            result.success(previewStateMap())
-                        } catch (e: Exception) {
-                            result.error("PREVIEW_ERROR", e.message, null)
-                        }
-                    }
-
-                    "getAudioPreviewState" -> {
-                        result.success(previewStateMap())
-                    }
-
-                    "stopAudioPreview" -> {
-                        releasePreviewPlayer()
-                        result.success(true)
-                    }
-
                     else -> result.notImplemented()
                 }
             }
-    }
-
-    private fun startPreview(source: String, positionMs: Int, result: MethodChannel.Result) {
-        try {
-            val existing = previewPlayer
-            if (existing != null && previewSource == source) {
-                if (previewPreparing) {
-                    previewPendingSeekMs = positionMs
-                    result.success(previewStateMap())
-                    return
-                }
-                if (positionMs >= 0) {
-                    existing.seekTo(positionMs)
-                }
-                if (!existing.isPlaying) {
-                    existing.start()
-                }
-                result.success(previewStateMap())
-                return
-            }
-
-            releasePreviewPlayer()
-            previewSource = source
-            previewPreparing = true
-            previewDurationMs = 0
-            previewPendingSeekMs = max(0, positionMs)
-            previewLastError = null
-
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                setDataSource(source)
-                setOnPreparedListener { mp ->
-                    previewPreparing = false
-                    previewDurationMs = max(0, mp.duration)
-                    val seekTarget = previewPendingSeekMs ?: 0
-                    previewPendingSeekMs = null
-                    if (seekTarget > 0) {
-                        mp.seekTo(seekTarget)
-                    }
-                    mp.start()
-                }
-                setOnErrorListener { _, what, extra ->
-                    previewPreparing = false
-                    previewLastError = "Playback error ($what/$extra)"
-                    true
-                }
-                setOnCompletionListener { mp ->
-                    try {
-                        mp.seekTo(0)
-                    } catch (_: Exception) {
-                    }
-                }
-                prepareAsync()
-            }
-            previewPlayer = player
-            result.success(previewStateMap())
-        } catch (e: Exception) {
-            releasePreviewPlayer()
-            previewLastError = e.message ?: "Failed to start preview"
-            result.error("PREVIEW_ERROR", previewLastError, null)
-        }
-    }
-
-    private fun previewStateMap(): Map<String, Any?> {
-        val player = previewPlayer
-        val pos = try {
-            if (player != null && !previewPreparing) max(0, player.currentPosition)
-            else previewPendingSeekMs ?: 0
-        } catch (_: Exception) {
-            0
-        }
-        val playing = try {
-            player != null && !previewPreparing && player.isPlaying
-        } catch (_: Exception) {
-            false
-        }
-        return mapOf(
-            "playing" to playing,
-            "preparing" to previewPreparing,
-            "positionMs" to pos,
-            "durationMs" to previewDurationMs,
-            "error" to previewLastError
-        )
-    }
-
-    private fun releasePreviewPlayer() {
-        previewPreparing = false
-        previewDurationMs = 0
-        previewPendingSeekMs = null
-        previewSource = null
-        val player = previewPlayer
-        previewPlayer = null
-        if (player != null) {
-            try {
-                if (player.isPlaying) {
-                    player.stop()
-                }
-            } catch (_: Exception) {
-            }
-            try {
-                player.reset()
-            } catch (_: Exception) {
-            }
-            try {
-                player.release()
-            } catch (_: Exception) {
-            }
-        }
     }
 
     private fun decodeAudioToMonoPcm16(
@@ -624,7 +454,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        releasePreviewPlayer()
         executor.shutdownNow()
         super.onDestroy()
     }

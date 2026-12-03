@@ -372,53 +372,18 @@ class AppStrings {
   String stringLabel(int n) => isAmharic ? 'ክር $n' : 'String $n';
   String get chromaticModeLabel => isAmharic ? 'Chromatic መቃኛ' : 'Chromatic mode';
 
-  // YouTube Search, Preview & String Extractor
-  String get findOnYouTubeBtn =>
-      isAmharic ? 'በዩቲዩብ ፈልግ' : 'Find on YouTube';
-  String get ytSearchEyebrow => isAmharic ? 'መዝሙር ፈልግ' : 'Search Mezmur';
-  String get ytSearchTitleA => isAmharic ? 'በዩቲዩብ' : 'Find on';
-  String get ytSearchTitleB => isAmharic ? 'ፈልግ' : 'YouTube';
-  String get ytSearchHint => isAmharic
-      ? 'የመዝሙር ስም ወይም ዘማሪ ይጻፉ…'
-      : 'Search mezmur title or zemari…';
-  String get ytModeTitle => isAmharic ? 'በመዝሙር ስም' : 'Title';
-  String get ytModeZemari => isAmharic ? 'በዘማሪ' : 'Zemari';
-  String ytResultsCount(int count) => isAmharic
-      ? '$count ውጤቶች · ተዛማጅነት'
-      : '$count ${count == 1 ? 'result' : 'results'} · Relevance';
-  String get ytSearchEmptyHint => isAmharic
-      ? 'ለምሳሌ፡ «አባታችን»፣ «በጌቴ ሴማኒ» ወይም የዘማሪ ስም ይፈልጉ።'
-      : 'Try searching a Begena mezmur title or Zemari (e.g. "Abatachen", "Alemu Aga").';
-  String get ytSelectPartHeading =>
-      isAmharic ? 'የሚፈለገውን ክፍል ይምረጡ' : 'Select the part to use';
-  String get ytPresetWhole => isAmharic ? 'ሙሉ መዝሙር' : 'Whole song';
-  String get ytPresetFirst30 => isAmharic ? 'መጀመሪያ 30 ሰ' : 'First 30 s';
-  String get ytPresetOneVerse => isAmharic ? 'አንድ አንቀጽ' : 'Middle clip';
-  String get ytStartLabel => isAmharic ? 'መጀመሪያ' : 'START';
-  String get ytEndLabel => isAmharic ? 'መጨረሻ' : 'END';
-  String get ytSliceOnlyHint => isAmharic
-      ? 'የተመረጠው ክፍል ብቻ ይወርዳል እና ይተነተናል።'
-      : 'Only this selected part is downloaded and analysed.';
+  // Begena String Extractor (from uploaded audio)
   String get extractStringsBtn =>
       isAmharic ? 'የበገና ክሮችን አውጣ' : 'Extract Begena Strings';
-  String get useForKignitBtn =>
-      isAmharic ? 'ለቅኝት መለያ ተጠቀም' : 'Use for Kignit Detection';
-  String get ytLoadedFromYt => isAmharic ? 'ከዩቲዩብ' : 'From YouTube';
-  String get ytDetectKignitBtn => isAmharic ? 'ቅኝቱን ለይ' : 'Detect Kignit';
-  String get ytChooseAnotherClipBtn =>
-      isAmharic ? 'ሌላ ክፍል ምረጥ' : 'Choose another clip';
   String get extractEyebrow => isAmharic ? 'የክር አውጪ' : 'String Extractor';
   String get extractProgressTitleA => isAmharic ? 'ክሮችን' : 'Reading';
   String get extractProgressTitleB => isAmharic ? 'በማንበብ ላይ' : 'the strings';
-  String get stepDownloadClip =>
-      isAmharic ? 'የተመረጠውን ክፍል በማውረድ ላይ' : 'Download the selected part';
   String get stepSeparateBegena =>
       isAmharic ? 'በገናውን ከድምፅ በመለየት ላይ' : 'Separate begena from voice';
   String get stepDetectPitches =>
       isAmharic ? 'የክሮችን ድምፅ በመለየት ላይ' : 'Detect string pitches';
   String get stepBuildNumbers =>
       isAmharic ? 'የክር ቁጥሮችን በማዘጋጀት ላይ' : 'Build string numbers';
-  String get heardSoFarLabel => isAmharic ? 'እስካሁን የተሰሙ' : 'Heard so far';
   String get extractResultTitleA => isAmharic ? 'የተገኙ' : 'Strings';
   String get extractResultTitleB => isAmharic ? 'ክሮች' : 'found';
   String confidenceLabel(int pct) =>
@@ -426,8 +391,6 @@ class AppStrings {
   String get stringsOverTimeLabel =>
       isAmharic ? 'ክሮች በጊዜ ሂደት' : 'Strings over time';
   String get checkByEarLabel => isAmharic ? 'በጆሮ ያረጋግጡ' : 'Check by ear';
-  String get invertStringsLabel =>
-      isAmharic ? 'የክር ቅደም ተከተል ገልብጥ (5–1)' : 'Reverse string order (5–1)';
   String get extractWarningBanner => isAmharic
       ? 'የድምፅ ማውጣት ግምታዊ ስለሆነ፣ የተቆራረጡ መስመሮችን በጆሮ ያረጋግጡ።'
       : 'Audio extraction is an estimate — verify dashed lines by ear.';

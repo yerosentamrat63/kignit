@@ -8,93 +8,27 @@ import '../core/begena_string_extractor.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../services/audio_input_service.dart';
-import '../services/youtube_service.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/kignit_notice.dart';
 
 class StringExtractScreen extends StatefulWidget {
-  const StringExtractScreen._({
+  const StringExtractScreen({
+    super.key,
+    required this.audio,
+    required this.rangeLabel,
     required this.strings,
     required this.libraryStore,
     required this.onOpenLanguage,
     required this.onTuneForSong,
-    required this.displayTitle,
-    required this.displaySubtitle,
-    required this.rangeLabel,
-    this.video,
-    this.startSeconds,
-    this.endSeconds,
-    this.youtubeService,
-    this.audioInput,
-    this.localAudio,
     this.knownMatch,
   });
 
-  factory StringExtractScreen.fromYouTube({
-    required YouTubeSearchResult video,
-    required int startSeconds,
-    required int endSeconds,
-    required AppStrings strings,
-    required YouTubeService youtubeService,
-    required AudioInputService audioInput,
-    required LibraryStore libraryStore,
-    required VoidCallback onOpenLanguage,
-    required void Function(BegenaSong song) onTuneForSong,
-  }) {
-    return StringExtractScreen._(
-      strings: strings,
-      libraryStore: libraryStore,
-      onOpenLanguage: onOpenLanguage,
-      onTuneForSong: onTuneForSong,
-      displayTitle: video.title,
-      displaySubtitle: video.channel,
-      rangeLabel:
-          '${formatSecondsMmSs(startSeconds)} – ${formatSecondsMmSs(endSeconds)}',
-      video: video,
-      startSeconds: startSeconds,
-      endSeconds: endSeconds,
-      youtubeService: youtubeService,
-      audioInput: audioInput,
-    );
-  }
-
-  factory StringExtractScreen.fromDecodedAudio({
-    required DecodedAudioFile audio,
-    required String rangeLabel,
-    required AppStrings strings,
-    required LibraryStore libraryStore,
-    required VoidCallback onOpenLanguage,
-    required void Function(BegenaSong song) onTuneForSong,
-    KignitMatch? knownMatch,
-  }) {
-    return StringExtractScreen._(
-      strings: strings,
-      libraryStore: libraryStore,
-      onOpenLanguage: onOpenLanguage,
-      onTuneForSong: onTuneForSong,
-      displayTitle: audio.fileName,
-      displaySubtitle: '',
-      rangeLabel: rangeLabel,
-      localAudio: audio,
-      knownMatch: knownMatch,
-    );
-  }
-
+  final DecodedAudioFile audio;
+  final String rangeLabel;
   final AppStrings strings;
   final LibraryStore libraryStore;
   final VoidCallback onOpenLanguage;
   final void Function(BegenaSong song) onTuneForSong;
-  final String displayTitle;
-  final String displaySubtitle;
-  final String rangeLabel;
-
-  final YouTubeSearchResult? video;
-  final int? startSeconds;
-  final int? endSeconds;
-  final YouTubeService? youtubeService;
-  final AudioInputService? audioInput;
-
-  final DecodedAudioFile? localAudio;
   final KignitMatch? knownMatch;
 
   @override
@@ -102,14 +36,13 @@ class StringExtractScreen extends StatefulWidget {
 }
 
 class _StringExtractScreenState extends State<StringExtractScreen> {
-  String _stage = 'downloading';
-  int _progress = 8;
+  String _stage = 'separating';
+  int _progress = 10;
   bool _cancelled = false;
   bool _invertStrings = false;
   bool _savedToLibrary = false;
   String? _error;
 
-  DecodedAudioFile? _resolvedAudio;
   StringExtractionResult? _result;
 
   @override
@@ -120,48 +53,16 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
 
   Future<void> _runExtractionPipeline() async {
     try {
-      DecodedAudioFile audio;
-      if (widget.localAudio != null) {
-        audio = widget.localAudio!;
-        if (!mounted || _cancelled) return;
-        setState(() {
-          _resolvedAudio = audio;
-          _stage = 'separating';
-          _progress = 20;
-        });
-      } else {
-        setState(() {
-          _stage = 'downloading';
-          _progress = 10;
-        });
-        final clip = await widget.youtubeService!.fetchAndDecodeClip(
-          video: widget.video!,
-          startSeconds: widget.startSeconds ?? 0,
-          endSeconds: widget.endSeconds ?? 30,
-          audioInput: widget.audioInput!,
-          onStatus: (step) {
-            if (!mounted || _cancelled) return;
-            setState(() {
-              _stage = step == 'decoding' ? 'separating' : 'downloading';
-              _progress = step == 'decoding' ? 24 : 14;
-            });
-          },
-        );
-        audio = clip.decodedAudio;
-        if (!mounted || _cancelled) return;
-        _resolvedAudio = audio;
-      }
-
       final extracted = await extractBegenaStringsInIsolate(
-        samples: audio.samples,
-        sampleRate: audio.sampleRate,
+        samples: widget.audio.samples,
+        sampleRate: widget.audio.sampleRate,
         knownMatch: widget.knownMatch,
         invertStrings: _invertStrings,
         onProgress: (stage, pct) {
           if (!mounted || _cancelled) return;
           setState(() {
             _stage = stage;
-            _progress = pct.clamp(25, 99);
+            _progress = pct.clamp(5, 99);
           });
         },
       );
@@ -179,12 +80,10 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   }
 
   Future<void> _recomputeWithInvert(bool invert) async {
-    final audio = _resolvedAudio;
-    if (audio == null) return;
     setState(() => _invertStrings = invert);
     final extracted = await extractBegenaStringsInIsolate(
-      samples: audio.samples,
-      sampleRate: audio.sampleRate,
+      samples: widget.audio.samples,
+      sampleRate: widget.audio.sampleRate,
       knownMatch: _result?.kignitMatch ?? widget.knownMatch,
       invertStrings: invert,
       onProgress: (_, _) {},
@@ -199,11 +98,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   Future<void> _saveToLibrary() async {
     final res = _result;
     if (res == null || _savedToLibrary) return;
-    final song = res.toBegenaSong(
-      title: widget.displayTitle,
-      zemari: widget.displaySubtitle,
-      customId: widget.video != null ? 'yt-${widget.video!.id}' : null,
-    );
+    final song = res.toBegenaSong(title: widget.audio.fileName);
     await widget.libraryStore.addCustomSong(song, markSaved: true);
     if (mounted) {
       setState(() => _savedToLibrary = true);
@@ -213,11 +108,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   void _tuneForSong() {
     final res = _result;
     if (res == null) return;
-    final song = res.toBegenaSong(
-      title: widget.displayTitle,
-      zemari: widget.displaySubtitle,
-      customId: widget.video != null ? 'yt-${widget.video!.id}' : null,
-    );
+    final song = res.toBegenaSong(title: widget.audio.fileName);
     Navigator.of(context).popUntil((route) => route.isFirst);
     widget.onTuneForSong(song);
   }
@@ -254,10 +145,9 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
     KignitColors c,
     AppStrings s,
   ) {
-    final stepOrder = ['downloading', 'separating', 'detecting', 'building'];
-    final activeIdx = stepOrder.indexOf(_stage).clamp(0, 3);
+    final stepOrder = ['separating', 'detecting', 'building'];
+    final activeIdx = stepOrder.indexOf(_stage).clamp(0, 2);
     final stepLabels = [
-      s.stepDownloadClip,
       s.stepSeparateBegena,
       s.stepDetectPitches,
       s.stepBuildNumbers,
@@ -315,7 +205,6 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
           ),
           const SizedBox(height: 18),
 
-          // Compact source card (.rcard)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -327,7 +216,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.displayTitle,
+                  widget.audio.fileName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: KignitTheme.display(
@@ -338,10 +227,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  [
-                    if (widget.displaySubtitle.isNotEmpty) widget.displaySubtitle,
-                    widget.rangeLabel,
-                  ].join(' · '),
+                  widget.rangeLabel,
                   style: KignitTheme.mono(fontSize: 11.5, color: c.mute),
                 ),
               ],
@@ -358,7 +244,6 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
             ),
             const Spacer(),
           ] else ...[
-            // 4-step checklist
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -510,14 +395,13 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${widget.displayTitle} · ${widget.rangeLabel}',
+            '${widget.audio.fileName} · ${widget.rangeLabel}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: KignitTheme.mono(fontSize: 12, color: c.mute),
           ),
           const SizedBox(height: 18),
 
-          // Detected Kignit + Confidence Meter
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -576,7 +460,6 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Strings over time (5 rows x 24 cols .grid)
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -644,7 +527,6 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
           ),
           const SizedBox(height: 14),
 
-          // String numbers sheet + reverse toggle + copy
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(

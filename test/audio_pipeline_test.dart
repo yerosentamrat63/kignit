@@ -1,52 +1,13 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:kignit/core/audio_analyzer.dart';
 import 'package:kignit/core/audio_preprocessor.dart';
 import 'package:kignit/core/begena_library.dart';
 import 'package:kignit/core/begena_string_extractor.dart';
 import 'package:kignit/core/pitch.dart';
-import 'package:kignit/services/audio_input_service.dart';
-import 'package:kignit/services/youtube_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-class _StubAudioInputService implements AudioInputService {
-  int decodeCalls = 0;
-
-  @override
-  Future<DecodedAudioFile> decodeAudioFile(
-    String path, {
-    String? displayName,
-    int? startMs,
-    int? endMs,
-  }) async {
-    decodeCalls++;
-    return DecodedAudioFile(
-      fileName: displayName ?? 'clip.m4a',
-      samples: Float32List(16000),
-      sampleRate: 16000,
-      durationSeconds: 1.0,
-      sourcePath: path,
-    );
-  }
-
-  @override
-  Future<DecodedAudioFile?> pickAndDecodeAudioFile() async => null;
-
-  @override
-  Future<void> startMicStream(void Function(AudioFrame frame) onFrame) async {}
-
-  @override
-  Future<void> stopMicStream() async {}
-
-  @override
-  void dispose() {}
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,7 +39,6 @@ void main() {
       final rms = computeBufferRms(processed, 0, processed.length);
       expect(rms, greaterThan(0.08));
 
-      // Verify clean pitch recovery around C4 after anti-alias LPF + 65 Hz HPF
       final yin = yinDetect(
         Float64List.sublistView(processed, 4096, 6144),
         kAnalysisSampleRate,
@@ -92,7 +52,6 @@ void main() {
 
     test('identifies 44.1 kHz quiet Ambassel audio cleanly at 16 kHz', () {
       const sr = 44100;
-      // D Ambassel: D4(293.66), D#4(311.13), G4(392.00), A4(440.00), A#4(466.16)
       const freqs = [293.66, 293.66, 311.13, 392.00, 440.00, 466.16, 293.66];
       const noteSamples = sr ~/ 2;
       final raw = Float32List(freqs.length * noteSamples);
@@ -102,7 +61,7 @@ void main() {
           raw[k * noteSamples + i] =
               0.04 * math.sin(2 * math.pi * freqs[k] * t) +
               0.015 * math.sin(2 * math.pi * freqs[k] * 2 * t) +
-              0.18 * math.sin(2 * math.pi * 40.0 * t); // 40 Hz mains/stage hum
+              0.18 * math.sin(2 * math.pi * 40.0 * t);
         }
       }
 
@@ -111,16 +70,53 @@ void main() {
       expect(result.matches.first.kignit.id, KignitId.ambassel);
       expect(result.matches.first.tonic, 2);
     });
+
+    test('120-second 16 kHz upload analysis finishes quickly with smooth progress',
+        () async {
+      // Simulate 120s of decoded 16 kHz mono audio (1.92M samples) playing G Bati Major
+      const sr = 16000;
+      const totalSeconds = 120;
+      final samples = Float32List(sr * totalSeconds);
+      // G Bati Major (intervals 0,2,5,7,9): G4(392), A4(440), C5(523.25), D5(587.33), E5(659.25)
+      const freqs = [392.00, 392.00, 440.00, 523.25, 587.33, 659.25, 392.00];
+      const slot = 8000; // 0.5s notes
+
+      for (var pos = 0, note = 0; pos + slot <= samples.length; pos += slot, note++) {
+        final f = freqs[note % freqs.length];
+        for (var i = 0; i < slot; i++) {
+          final t = i / sr;
+          samples[pos + i] = (0.28 *
+                  (math.sin(2 * math.pi * f * t) +
+                      0.4 * math.sin(2 * math.pi * f * 2 * t)))
+              .toDouble();
+        }
+      }
+
+      final progressEvents = <int>[];
+      final sw = Stopwatch()..start();
+      final result = await analyzeSegmentInIsolate(
+        samples: samples,
+        sampleRate: sr,
+        startPct: 0,
+        endPct: 100,
+        onProgress: progressEvents.add,
+      );
+      sw.stop();
+
+      expect(sw.elapsedMilliseconds, lessThan(2500));
+      expect(progressEvents.length, greaterThanOrEqualTo(20));
+      expect(progressEvents.last, 100);
+      expect(result.matches.first.kignit.id, KignitId.batiMajor);
+      expect(result.matches.first.tonic, 7); // G
+    });
   });
 
   group('Begena String Number Extractor', () {
     test('detects plucks and maps C Tizita Major strings 1-5 accurately', () {
       const sr = 16000;
-      // C Tizita Major degrees: C(0)->1, D(2)->2, E(4)->3, G(7)->4, A(9)->5
-      // Play sequence: 4 (G3=196), 2 (D3=146.83), 3 (E3=164.81), 1 (C3=130.81), 5 (A3=220)
       final targetStrings = [4, 2, 3, 1, 5];
       final targetFreqs = [196.00, 146.83, 164.81, 130.81, 220.00];
-      const slotSamples = 6400; // 0.40s per pluck
+      const slotSamples = 6400;
       final pcm = Float32List(targetFreqs.length * slotSamples);
 
       for (var p = 0; p < targetFreqs.length; p++) {
@@ -147,8 +143,10 @@ void main() {
         knownMatch: known,
       );
 
-      expect(extracted.plucks.map((p) => p.stringNumber).toList(),
-          equals(targetStrings));
+      expect(
+        extracted.plucks.map((p) => p.stringNumber).toList(),
+        equals(targetStrings),
+      );
       expect(extracted.lines, isNotEmpty);
       expect(extracted.timelineGrid.length, 5);
       expect(extracted.timelineGrid.first.length, 24);
@@ -164,6 +162,49 @@ void main() {
         inverted.plucks.map((p) => p.stringNumber).toList(),
         equals(targetStrings.map((s) => 6 - s).toList()),
       );
+    });
+
+    test('runs auto-kignit + 60s string extraction in Isolate without stalling',
+        () async {
+      const sr = 16000;
+      const totalSeconds = 60;
+      final pcm = Float32List(sr * totalSeconds);
+      // C Tizita Major phrase emphasizing tonic C3(130.81) & third E3(164.81)
+      final freqs = [130.81, 130.81, 146.83, 164.81, 164.81, 196.00, 220.00, 130.81];
+      const slotSamples = 6400;
+
+      for (var base = 0, p = 0; base + slotSamples <= pcm.length; base += slotSamples, p++) {
+        final f = freqs[p % freqs.length];
+        for (var i = 0; i < slotSamples; i++) {
+          final t = i / sr;
+          final env = i < 160 ? i / 160.0 : math.exp(-t * 7.5);
+          pcm[base + i] = (0.42 *
+                  env *
+                  (math.sin(2 * math.pi * f * t) +
+                      0.35 * math.sin(2 * math.pi * f * 2 * t)))
+              .toDouble();
+        }
+      }
+
+      final stages = <String>{};
+      final pcts = <int>[];
+      final sw = Stopwatch()..start();
+      final result = await extractBegenaStringsInIsolate(
+        samples: pcm,
+        sampleRate: sr,
+        onProgress: (stage, pct) {
+          stages.add(stage);
+          pcts.add(pct);
+        },
+      );
+      sw.stop();
+
+      expect(sw.elapsedMilliseconds, lessThan(2500));
+      expect(stages, containsAll(['separating', 'detecting', 'building']));
+      expect(pcts.last, 100);
+      expect(result.kignitMatch.kignit.id, KignitId.tizitaMajor);
+      expect(result.kignitMatch.tonic, 0);
+      expect(result.plucks.length, greaterThan(50));
     });
 
     test('saves extracted BegenaSong into LibraryStore custom hymns', () async {
@@ -191,89 +232,16 @@ void main() {
       final song = result.toBegenaSong(
         title: 'Abatachen Clip',
         zemari: 'Alemu Aga',
-        customId: 'yt-abc12345',
+        customId: 'custom-abc12345',
       );
       await store.addCustomSong(song);
 
-      expect(store.songById('yt-abc12345'), isNotNull);
-      expect(store.isSaved('yt-abc12345'), isTrue);
+      expect(store.songById('custom-abc12345'), isNotNull);
+      expect(store.isSaved('custom-abc12345'), isTrue);
 
       final reloaded = LibraryStore(initialAssetJson: '{"books":[],"songs":[]}');
       await reloaded.load();
-      expect(reloaded.songById('yt-abc12345')?.strings.first, ['423', '224']);
-    });
-  });
-
-  group('YouTubeService backend & AudioClipCache', () {
-    test('searches backend and caches decoded clips across calls', () async {
-      final tempDir = await Directory.systemTemp.createTemp('kignit_yt_test_');
-      addTearDown(() async {
-        if (await tempDir.exists()) await tempDir.delete(recursive: true);
-      });
-
-      var clipRequests = 0;
-      final mockHttp = MockClient((req) async {
-        if (req.url.path == '/yt/search') {
-          return http.Response(
-            jsonEncode({
-              'results': [
-                {
-                  'id': 'dQw4w9WgXcQ',
-                  'title': 'Abatachen Begena Mezmur',
-                  'channel': 'Alemu Aga',
-                  'durationSec': 185,
-                  'thumbnailUrl': 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg',
-                  'viewCount': 42000,
-                },
-              ],
-            }),
-            200,
-          );
-        }
-        if (req.url.path == '/yt/clip') {
-          clipRequests++;
-          return http.Response.bytes(
-            Uint8List.fromList(List<int>.filled(2048, 42)),
-            200,
-          );
-        }
-        return http.Response('not found', 404);
-      });
-
-      final audioInput = _StubAudioInputService();
-      final service = YouTubeService(
-        backendBaseUrl: 'https://yt.example.test',
-        httpClient: mockHttp,
-        cache: AudioClipCache(cacheDirectory: tempDir),
-      );
-      addTearDown(service.dispose);
-
-      final results = await service.searchMezmurs('Abatachen');
-      expect(results, hasLength(1));
-      expect(results.first.title, 'Abatachen Begena Mezmur');
-      expect(results.first.formattedDuration, '3:05');
-
-      final firstClip = await service.fetchAndDecodeClip(
-        video: results.first,
-        startSeconds: 10,
-        endSeconds: 40,
-        audioInput: audioInput,
-      );
-      expect(firstClip.usedBackend, isTrue);
-      expect(firstClip.fromCache, isFalse);
-      expect(clipRequests, 1);
-      expect(audioInput.decodeCalls, 1);
-
-      // Second request with identical range hits memory cache: zero network & zero decode
-      final secondClip = await service.fetchAndDecodeClip(
-        video: results.first,
-        startSeconds: 10,
-        endSeconds: 40,
-        audioInput: audioInput,
-      );
-      expect(secondClip.fromCache, isTrue);
-      expect(clipRequests, 1);
-      expect(audioInput.decodeCalls, 1);
+      expect(reloaded.songById('custom-abc12345')?.strings.first, ['423', '224']);
     });
   });
 }

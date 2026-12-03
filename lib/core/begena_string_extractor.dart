@@ -294,7 +294,7 @@ StringExtractionResult extractBegenaStringsSync({
   bool invertStrings = false,
   void Function(String stage, int pct)? onProgress,
 }) {
-  onProgress?.call('separating', 15);
+  onProgress?.call('separating', 12);
   final preprocessed = preprocessAudioForAnalysis(
     samples,
     sampleRate,
@@ -320,9 +320,18 @@ StringExtractionResult extractBegenaStringsSync({
     );
   }
 
+  onProgress?.call('separating', 18);
   final resolvedMatch = knownMatch ??
       (() {
-        final res = analyzeSamplesSync(samples, sampleRate, 0, 100);
+        final res = analyzePreprocessedSync(
+          preprocessed,
+          onProgress: (subPct) {
+            onProgress?.call(
+              'separating',
+              18 + ((subPct * 18) ~/ 100),
+            );
+          },
+        );
         return res.matches.isNotEmpty
             ? res.matches.first
             : KignitMatch(kignit: kignits.first, tonic: 0, score: 0);
@@ -332,11 +341,20 @@ StringExtractionResult extractBegenaStringsSync({
   onProgress?.call('separating', 40);
 
   onProgress?.call('detecting', 45);
-  final onsets = _detectPluckOnsets(begenaBand, analysisSampleRate);
+  var onsets = _detectPluckOnsets(begenaBand, analysisSampleRate);
+  const maxOnsets = 240;
+  if (onsets.length > maxOnsets) {
+    final step = onsets.length / maxOnsets;
+    onsets = [
+      for (var i = 0; i < maxOnsets; i++)
+        onsets[(i * step).floor().clamp(0, onsets.length - 1)],
+    ];
+  }
+
   final plucks = <ExtractedStringPluck>[];
   const yinWindow = 1024;
-  const yinHop = 256;
   final frameBuf = Float64List(yinWindow);
+  var lastProgressPct = 45;
 
   for (var idx = 0; idx < onsets.length; idx++) {
     final onset = onsets[idx];
@@ -344,7 +362,7 @@ StringExtractionResult extractBegenaStringsSync({
         ? onsets[idx + 1]
         : begenaBand.length;
 
-    // Skip ~25 ms finger-buzz transient; sample up to 220 ms of resonant ring.
+    // Skip ~25 ms finger-buzz transient; sample up to 3 windows in [onset+25ms .. +200ms].
     final decayStart = math.min(
       begenaBand.length - yinWindow,
       onset + (analysisSampleRate * 0.025).round(),
@@ -353,7 +371,7 @@ StringExtractionResult extractBegenaStringsSync({
       begenaBand.length,
       math.min(
         nextOnset - (analysisSampleRate * 0.010).round(),
-        onset + (analysisSampleRate * 0.220).round(),
+        onset + (analysisSampleRate * 0.200).round(),
       ),
     );
 
@@ -362,11 +380,15 @@ StringExtractionResult extractBegenaStringsSync({
     }
 
     final effectiveEnd = math.max(decayStart + yinWindow, decayEnd);
+    final span = math.max(0, effectiveEnd - yinWindow - decayStart);
+    final yinHop = math.max(384, (span / 2).ceil());
     final estimates = <({double freq, double clarity})>[];
 
-    for (var pos = decayStart;
-        pos + yinWindow <= effectiveEnd && pos + yinWindow <= begenaBand.length;
-        pos += yinHop) {
+    for (var pos = decayStart, count = 0;
+        pos + yinWindow <= effectiveEnd &&
+            pos + yinWindow <= begenaBand.length &&
+            count < 3;
+        pos += yinHop, count++) {
       for (var k = 0; k < yinWindow; k++) {
         frameBuf[k] = begenaBand[pos + k];
       }
@@ -414,8 +436,11 @@ StringExtractionResult extractBegenaStringsSync({
     }
 
     if (onProgress != null && onsets.isNotEmpty) {
-      final pct = 45 + ((idx / onsets.length) * 40).round();
-      onProgress('detecting', pct.clamp(45, 85));
+      final pct = (45 + (((idx + 1) / onsets.length) * 43).round()).clamp(45, 88);
+      if (pct >= lastProgressPct + 3 || idx + 1 == onsets.length) {
+        lastProgressPct = pct;
+        onProgress('detecting', pct);
+      }
     }
   }
 
@@ -522,7 +547,16 @@ Future<StringExtractionResult> extractBegenaStringsInIsolate({
   required void Function(String stage, int pct) onProgress,
 }) async {
   final receivePort = ReceivePort();
+  final errorPort = ReceivePort();
   final completer = Completer<StringExtractionResult>();
+
+  final errSub = errorPort.listen((err) {
+    if (!completer.isCompleted) {
+      completer.completeError(
+        Exception('String extractor isolate error: $err'),
+      );
+    }
+  });
 
   final sub = receivePort.listen((msg) {
     if (msg is Map) {
@@ -587,13 +621,17 @@ Future<StringExtractionResult> extractBegenaStringsInIsolate({
       knownMatchJson: knownMatch?.toJson(),
       invertStrings: invertStrings,
     ),
+    onError: errorPort.sendPort,
+    errorsAreFatal: true,
   );
 
   try {
     return await completer.future;
   } finally {
     await sub.cancel();
+    await errSub.cancel();
     receivePort.close();
+    errorPort.close();
     isolate.kill(priority: Isolate.immediate);
   }
 }

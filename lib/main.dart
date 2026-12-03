@@ -19,7 +19,6 @@ import 'screens/song_detail_screen.dart';
 import 'screens/tuner_screen.dart';
 import 'services/analytics_service.dart';
 import 'services/audio_input_service.dart';
-import 'services/youtube_service.dart';
 import 'theme/kignit_theme.dart';
 import 'widgets/coach_mark_overlay.dart';
 import 'widgets/floating_dock.dart';
@@ -132,7 +131,6 @@ class KignitHomeShell extends StatefulWidget {
 class _KignitHomeShellState extends State<KignitHomeShell> {
   KignitTab _activeTab = KignitTab.detector;
   BegenaSong? _tunerTargetSong;
-  final YouTubeService _youtubeService = YouTubeService();
 
   final GlobalKey _detGlobeKey = GlobalKey();
   final GlobalKey _libGlobeKey = GlobalKey();
@@ -162,12 +160,6 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
     if (!widget.libraryStore.loaded) {
       unawaited(widget.libraryStore.load());
     }
-  }
-
-  @override
-  void dispose() {
-    _youtubeService.dispose();
-    super.dispose();
   }
 
   void _openLanguageScreen() {
@@ -371,7 +363,6 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
                         audioInput: widget.audioInputService,
                         historyStore: widget.historyStore,
                         libraryStore: widget.libraryStore,
-                        youtubeService: _youtubeService,
                         onTuneForSong: _tuneForSong,
                         onOpenLanguage: _openLanguageScreen,
                         isTabActive: _activeTab == KignitTab.detector,
