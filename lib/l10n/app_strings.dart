@@ -390,6 +390,9 @@ class AppStrings {
       isAmharic ? '$pct% እርግጠኝነት' : '$pct% confidence';
   String get stringsOverTimeLabel =>
       isAmharic ? 'ክሮች በጊዜ ሂደት' : 'Strings over time';
+  String get orderingTraditional =>
+      isAmharic ? 'የበገና ቅደም ተከተል' : 'Begena (2-3-1-5-4)';
+  String get orderingAscending => isAmharic ? '1–5 (ደረጃ)' : 'Scale (1–5)';
   String get checkByEarLabel => isAmharic ? 'በጆሮ ያረጋግጡ' : 'Check by ear';
   String get extractWarningBanner => isAmharic
       ? 'የድምፅ ማውጣት ግምታዊ ስለሆነ፣ የተቆራረጡ መስመሮችን በጆሮ ያረጋግጡ።'

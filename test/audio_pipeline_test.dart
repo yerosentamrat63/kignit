@@ -137,30 +137,73 @@ void main() {
           kignits.firstWhere((k) => k.id == KignitId.tizitaMajor);
       final known = KignitMatch(kignit: tizitaMajor, tonic: 0, score: 95);
 
+      final ascending = extractBegenaStringsSync(
+        samples: pcm,
+        sampleRate: sr,
+        knownMatch: known,
+        ordering: BegenaStringOrdering.ascendingScale,
+      );
+
+      expect(
+        ascending.plucks.map((p) => p.stringNumber).toList(),
+        equals(targetStrings),
+      );
+      expect(ascending.lines, isNotEmpty);
+      expect(ascending.timelineGrid.length, 5);
+      expect(ascending.timelineGrid.first.length, 24);
+      expect(ascending.overallConfidence, greaterThan(50));
+
+      // Verify Ethiopian Traditional Begena numbering: deg0->2, deg1->3, deg2->1, deg3->5, deg4->4
+      final traditional = extractBegenaStringsSync(
+        samples: pcm,
+        sampleRate: sr,
+        knownMatch: known,
+        ordering: BegenaStringOrdering.traditionalBegena,
+      );
+      expect(
+        traditional.plucks.map((p) => p.stringNumber).toList(),
+        equals([5, 3, 1, 2, 4]),
+      );
+    });
+
+    test('handles D Tizita Begena bass + ድርብ dyads into clean ነጠላ strings', () {
+      const sr = 16000;
+      final dTizita = kignits.firstWhere((k) => k.id == KignitId.tizitaMajor);
+      final known = KignitMatch(kignit: dTizita, tonic: 2, score: 95); // D
+
+      // Simulate book h134 motif: 4 (B2=123.5) -> 5 (A2=110) -> 2 (D3=146.8) with ድርብ D4(293.6) -> 3 (E3=164.8) -> 1 (F#3=185)
+      final events = <(double f1, double? f2, int expected)>[
+        (123.47, null, 4),
+        (110.00, 293.66, 5), // bass A2 + upper dirib harmonic
+        (146.83, 293.66, 2), // octave dirib D3+D4
+        (164.81, null, 3),
+        (185.00, 146.83 * 2, 1), // F#3 with upper overtone
+      ];
+      const slot = 6400;
+      final pcm = Float32List(events.length * slot);
+      for (var idx = 0; idx < events.length; idx++) {
+        final (f1, f2, _) = events[idx];
+        final base = idx * slot;
+        for (var i = 0; i < slot; i++) {
+          final t = i / sr;
+          final env = i < 160 ? i / 160.0 : math.exp(-t * 6.5);
+          var sig = 0.42 * math.sin(2 * math.pi * f1 * t) +
+              0.20 * math.sin(2 * math.pi * f1 * 2 * t);
+          if (f2 != null) {
+            sig += 0.25 * math.sin(2 * math.pi * f2 * t);
+          }
+          pcm[base + i] = env * sig;
+        }
+      }
+
       final extracted = extractBegenaStringsSync(
         samples: pcm,
         sampleRate: sr,
         knownMatch: known,
       );
-
       expect(
         extracted.plucks.map((p) => p.stringNumber).toList(),
-        equals(targetStrings),
-      );
-      expect(extracted.lines, isNotEmpty);
-      expect(extracted.timelineGrid.length, 5);
-      expect(extracted.timelineGrid.first.length, 24);
-      expect(extracted.overallConfidence, greaterThan(50));
-
-      final inverted = extractBegenaStringsSync(
-        samples: pcm,
-        sampleRate: sr,
-        knownMatch: known,
-        invertStrings: true,
-      );
-      expect(
-        inverted.plucks.map((p) => p.stringNumber).toList(),
-        equals(targetStrings.map((s) => 6 - s).toList()),
+        equals(events.map((e) => e.$3).toList()),
       );
     });
 

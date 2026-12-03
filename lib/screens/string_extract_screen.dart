@@ -39,7 +39,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   String _stage = 'separating';
   int _progress = 10;
   bool _cancelled = false;
-  bool _invertStrings = false;
+  BegenaStringOrdering _ordering = BegenaStringOrdering.traditionalBegena;
   bool _savedToLibrary = false;
   String? _error;
 
@@ -57,7 +57,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
         samples: widget.audio.samples,
         sampleRate: widget.audio.sampleRate,
         knownMatch: widget.knownMatch,
-        invertStrings: _invertStrings,
+        ordering: _ordering,
         onProgress: (stage, pct) {
           if (!mounted || _cancelled) return;
           setState(() {
@@ -79,13 +79,13 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
     }
   }
 
-  Future<void> _recomputeWithInvert(bool invert) async {
-    setState(() => _invertStrings = invert);
+  Future<void> _toggleOrdering(BegenaStringOrdering next) async {
+    setState(() => _ordering = next);
     final extracted = await extractBegenaStringsInIsolate(
       samples: widget.audio.samples,
       sampleRate: widget.audio.sampleRate,
       knownMatch: _result?.kignitMatch ?? widget.knownMatch,
-      invertStrings: invert,
+      ordering: next,
       onProgress: (_, _) {},
     );
     if (!mounted) return;
@@ -551,7 +551,11 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
                       ),
                     ),
                     InkWell(
-                      onTap: () => _recomputeWithInvert(!_invertStrings),
+                      onTap: () => _toggleOrdering(
+                        _ordering == BegenaStringOrdering.traditionalBegena
+                            ? BegenaStringOrdering.ascendingScale
+                            : BegenaStringOrdering.traditionalBegena,
+                      ),
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -559,16 +563,24 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: _invertStrings ? c.acc : c.chip,
+                          color: _ordering ==
+                                  BegenaStringOrdering.traditionalBegena
+                              ? c.acc
+                              : c.chip,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: c.chipBorder),
                         ),
                         child: Text(
-                          _invertStrings ? '5–1' : '1–5',
+                          _ordering == BegenaStringOrdering.traditionalBegena
+                              ? s.orderingTraditional
+                              : s.orderingAscending,
                           style: KignitTheme.mono(
-                            fontSize: 11,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: _invertStrings ? c.onAcc : c.ink,
+                            color: _ordering ==
+                                    BegenaStringOrdering.traditionalBegena
+                                ? c.onAcc
+                                : c.ink,
                           ),
                         ),
                       ),
