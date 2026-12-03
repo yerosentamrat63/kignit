@@ -111,14 +111,16 @@ YinResult? yinDetect(
 
   // Parabolic interpolation for sub-sample precision
   var betterTau = tau.toDouble();
-  final x0 = dNorm[tau - 1];
-  final x1 = dNorm[tau];
-  final x2 = dNorm[tau + 1];
-  final denom = x0 - 2 * x1 + x2;
-  if (denom != 0) {
-    final delta = (0.5 * (x0 - x2)) / denom;
-    if (delta.abs() < 1) {
-      betterTau = tau + delta;
+  if (tau > 1 && tau < maxLag) {
+    final x0 = dNorm[tau - 1];
+    final x1 = dNorm[tau];
+    final x2 = dNorm[tau + 1];
+    final denom = x0 - 2 * x1 + x2;
+    if (denom != 0) {
+      final delta = (0.5 * (x0 - x2)) / denom;
+      if (delta.abs() < 1) {
+        betterTau = tau + delta;
+      }
     }
   }
 

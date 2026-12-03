@@ -14,11 +14,15 @@ class SegmentAnalysisResult {
     required this.histogram,
     required this.matches,
     required this.totalNotes,
+    this.tuningOffsetSemitones = 0.0,
   });
 
   final List<double> histogram;
   final List<KignitMatch> matches;
   final int totalNotes;
+
+  /// Estimated global tuning deviation from A=440 Hz in semitones (`[-0.5..+0.5)`).
+  final double tuningOffsetSemitones;
 }
 
 /// Computes normalized peak amplitudes [0..1] across [bucketCount] columns
@@ -104,7 +108,7 @@ SegmentAnalysisResult analyzePreprocessedSync(
   final totalWindows = math.max(1, (segmentData.length - windowSize) ~/ hop);
   final windowBuf = Float64List(windowSize);
   var lastReportPct = -1;
-  var detectedFrames = 0;
+  final detected = <({double freq, double weight})>[];
   var windowIndex = 0;
 
   for (var i = 0; i + windowSize < segmentData.length; i += hop) {
@@ -123,8 +127,7 @@ SegmentAnalysisResult analyzePreprocessedSync(
       );
       if (yin != null && yin.freq > 60 && yin.freq < 1500) {
         final weight = (1.0 - yin.clarity).clamp(0.15, 1.0);
-        hist[freqToPitchClass(yin.freq)] += weight;
-        detectedFrames++;
+        detected.add((freq: yin.freq, weight: weight));
       }
     }
 
@@ -140,12 +143,42 @@ SegmentAnalysisResult analyzePreprocessedSync(
     windowIndex++;
   }
 
+  // Estimate concert-pitch tuning offset (handles non-440Hz traditional Begena/Kirar tunings).
+  var offsetSemitones = 0.0;
+  if (detected.length >= 8) {
+    var sumCos = 0.0;
+    var sumSin = 0.0;
+    var totalW = 0.0;
+    for (final d in detected) {
+      final frac = 12.0 * (math.log(d.freq / 440.0) / math.ln2);
+      final angle = 2.0 * math.pi * frac;
+      sumCos += d.weight * math.cos(angle);
+      sumSin += d.weight * math.sin(angle);
+      totalW += d.weight;
+    }
+    final resultant = totalW > 0
+        ? math.sqrt(sumCos * sumCos + sumSin * sumSin) / totalW
+        : 0.0;
+    if (resultant >= 0.42) {
+      offsetSemitones = math.atan2(sumSin, sumCos) / (2.0 * math.pi);
+    }
+  }
+
+  for (final d in detected) {
+    final noteNum = 12.0 * (math.log(d.freq / 440.0) / math.ln2) +
+        69.0 -
+        offsetSemitones;
+    final pc = ((noteNum.round() % 12) + 12) % 12;
+    hist[pc] += d.weight;
+  }
+
   onProgress?.call(100);
   final matches = matchKignit(hist).take(5).toList();
   return SegmentAnalysisResult(
     histogram: hist,
     matches: matches,
-    totalNotes: detectedFrames,
+    totalNotes: detected.length,
+    tuningOffsetSemitones: offsetSemitones,
   );
 }
 
@@ -178,6 +211,7 @@ void _isolateEntry(_IsolateRequest req) {
   req.sendPort.send({
     'histogram': result.histogram,
     'totalNotes': result.totalNotes,
+    'tuningOffsetSemitones': result.tuningOffsetSemitones,
     'matches': result.matches.map((m) => m.toJson()).toList(),
   });
 }
@@ -209,6 +243,8 @@ Future<SegmentAnalysisResult> analyzeSegmentInIsolate({
           .map((e) => (e as num).toDouble())
           .toList();
       final totalNotes = (message['totalNotes'] as num).toInt();
+      final tuningOffset =
+          (message['tuningOffsetSemitones'] as num?)?.toDouble() ?? 0.0;
       final matches = (message['matches'] as List)
           .map((e) => KignitMatch.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
@@ -218,6 +254,7 @@ Future<SegmentAnalysisResult> analyzeSegmentInIsolate({
             histogram: hist,
             matches: matches,
             totalNotes: totalNotes,
+            tuningOffsetSemitones: tuningOffset,
           ),
         );
       }

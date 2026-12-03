@@ -248,92 +248,168 @@ int _mapDegreeIndexToString(int degreeIndex, BegenaStringOrdering ordering) {
   };
 }
 
-/// Candidate frequencies for each of the 5 active scale pitch classes inside
-/// `[minHz .. maxHz]`.
-List<({int degIndex, int pitchClass, double baseFreq})> _scaleCandidatesInBand(
+typedef _StringCandidate = ({int degIndex, int pitchClass, double baseFreq});
+
+/// Generates strictly one compact candidate frequency per scale degree (`0..4`)
+/// inside a 9-semitone Begena/Kirar span.
+List<_StringCandidate> _buildClusterCandidates(
   KignitTemplate kignit,
-  int tonic, {
-  required double minHz,
-  required double maxHz,
+  int tonic,
+  double offsetSemitones, {
+  required int tonicOctave,
+  required bool wrapUpperFifthSixthDown,
 }) {
   final degrees = scaleDegrees(kignit);
-  final out = <({int degIndex, int pitchClass, double baseFreq})>[];
+  final out = <_StringCandidate>[];
+  final tonicMidi = (tonicOctave + 1) * 12 + tonic;
   for (var degIdx = 0; degIdx < degrees.length; degIdx++) {
-    final pc = (tonic + degrees[degIdx]) % 12;
-    for (var octave = 2; octave <= 5; octave++) {
-      final midi = (octave + 1) * 12 + pc;
-      final hz = 440.0 * math.pow(2.0, (midi - 69) / 12.0);
-      if (hz >= minHz && hz <= maxHz) {
-        out.add((degIndex: degIdx, pitchClass: pc, baseFreq: hz));
-      }
-    }
+    final deg = degrees[degIdx];
+    final shift = (wrapUpperFifthSixthDown && deg >= 6) ? (deg - 12) : deg;
+    final midi = tonicMidi + shift + offsetSemitones;
+    final hz = 440.0 * math.pow(2.0, (midi - 69.0) / 12.0);
+    if (hz < 78.0 || hz > 480.0) continue;
+    out.add((
+      degIndex: degIdx,
+      pitchClass: (tonic + deg) % 12,
+      baseFreq: hz,
+    ));
   }
   return out;
 }
 
-/// Determines whether the track lies in Begena bass register (`88-238 Hz`) or
-/// treble Kirar register (`185-450 Hz`) using harmonic comb energy across sampled frames.
-({double minHz, double maxHz}) _chooseInstrumentBand(
+/// Evaluates candidate 1-octave instrument clusters (re-entrant Begena bass,
+/// ascending Begena bass, and treble Kirar) across sampled onsets so each of the
+/// 5 active scale degrees maps to strictly one physical string frequency
+/// (preventing vocal octave harmonics like A3 from competing with A2).
+List<_StringCandidate> _chooseCompactInstrumentCluster(
   Float64List signal,
   int sampleRate,
   KignitTemplate kignit,
   int tonic,
+  double offsetSemitones,
   List<_OnsetCandidate> onsets,
 ) {
+  final clusters = <({List<_StringCandidate> cands, bool isBass})>[
+    for (final oct in const [2, 3, 4]) ...[
+      (
+        cands: _buildClusterCandidates(
+          kignit,
+          tonic,
+          offsetSemitones,
+          tonicOctave: oct,
+          wrapUpperFifthSixthDown: true,
+        ),
+        isBass: oct <= 3,
+      ),
+      (
+        cands: _buildClusterCandidates(
+          kignit,
+          tonic,
+          offsetSemitones,
+          tonicOctave: oct,
+          wrapUpperFifthSixthDown: false,
+        ),
+        isBass: oct <= 3,
+      ),
+    ],
+  ].where((entry) {
+    if (entry.cands.length != 5) return false;
+    final avgHz = entry.cands.fold<double>(0.0, (s, c) => s + c.baseFreq) / 5.0;
+    return avgHz >= 95.0 && avgHz <= 420.0;
+  }).toList();
+
+  if (clusters.isEmpty) {
+    return _buildClusterCandidates(
+      kignit,
+      tonic,
+      offsetSemitones,
+      tonicOctave: 3,
+      wrapUpperFifthSixthDown: true,
+    );
+  }
+
   const winLen = 1024;
   if (signal.length < winLen || onsets.isEmpty) {
-    return (minHz: 88.0, maxHz: 242.0);
+    return clusters.first.cands;
   }
-  final bassCands = _scaleCandidatesInBand(
-    kignit,
-    tonic,
-    minHz: 88.0,
-    maxHz: 238.0,
-  );
-  final trebleCands = _scaleCandidatesInBand(
-    kignit,
-    tonic,
-    minHz: 240.0,
-    maxHz: 450.0,
-  );
+
   final hann = _buildHannWindow(winLen);
   final wBuf = Float64List(winLen);
-
-  var bassSum = 0.0;
-  var trebleSum = 0.0;
-  final sampleCount = math.min(14, onsets.length);
+  final sampleCount = math.min(16, onsets.length);
   final step = math.max(1, onsets.length ~/ sampleCount);
+  final scores = List<double>.filled(clusters.length, 0.0);
 
   for (var idx = 0; idx < onsets.length; idx += step) {
     final start = math.min(
       signal.length - winLen,
-      onsets[idx].sampleIndex + (sampleRate * 0.03).round(),
+      onsets[idx].sampleIndex + (sampleRate * 0.028).round(),
     );
     if (start < 0) continue;
     for (var j = 0; j < winLen; j++) {
       wBuf[j] = signal[start + j] * hann[j];
     }
-    var bestBass = 0.0;
-    for (final c in bassCands) {
-      final m = _goertzelMag(wBuf, sampleRate, c.baseFreq) +
-          0.55 * _goertzelMag(wBuf, sampleRate, c.baseFreq * 2.0);
-      if (m > bestBass) bestBass = m;
+    for (var ci = 0; ci < clusters.length; ci++) {
+      var bestC = 0.0;
+      for (final c in clusters[ci].cands) {
+        final comb = _goertzelMag(wBuf, sampleRate, c.baseFreq) +
+            0.55 * _goertzelMag(wBuf, sampleRate, c.baseFreq * 2.0);
+        if (comb > bestC) bestC = comb;
+      }
+      scores[ci] += bestC;
     }
-    var bestTreble = 0.0;
-    for (final c in trebleCands) {
-      final m = _goertzelMag(wBuf, sampleRate, c.baseFreq) +
-          0.55 * _goertzelMag(wBuf, sampleRate, c.baseFreq * 2.0);
-      if (m > bestTreble) bestTreble = m;
-    }
-    bassSum += bestBass;
-    trebleSum += bestTreble;
   }
 
-  // Begena fundamentals live in 88-238 Hz even when vocal melody sings above 240 Hz.
-  if (bassSum >= trebleSum * 0.42) {
-    return (minHz: 88.0, maxHz: 242.0);
+  // Prefer bass Begena clusters unless a treble Kirar cluster clearly dominates (>1.35x).
+  var bestBassIdx = -1;
+  var bestBassScore = -1.0;
+  var bestOverallIdx = 0;
+  var bestOverallScore = -1.0;
+  for (var ci = 0; ci < clusters.length; ci++) {
+    if (scores[ci] > bestOverallScore) {
+      bestOverallScore = scores[ci];
+      bestOverallIdx = ci;
+    }
+    final minF = clusters[ci].cands.map((c) => c.baseFreq).reduce(math.min);
+    final maxF = clusters[ci].cands.map((c) => c.baseFreq).reduce(math.max);
+    if (clusters[ci].isBass && minF >= 85.0 && maxF <= 265.0) {
+      if (scores[ci] > bestBassScore) {
+        bestBassScore = scores[ci];
+        bestBassIdx = ci;
+      }
+    }
   }
-  return (minHz: 185.0, maxHz: 450.0);
+
+  if (bestBassIdx >= 0 && bestBassScore * 1.35 >= bestOverallScore) {
+    return clusters[bestBassIdx].cands;
+  }
+  return clusters[bestOverallIdx].cands;
+}
+
+/// Resolves modal rotation ambiguity (`G Tizita Major` vs `D Bati Major` sharing
+/// the same 5 notes `{D, E, G, A, B}`) by favoring Tizita when scores are close.
+KignitMatch _disambiguateBegenaMatch(List<KignitMatch> matches) {
+  if (matches.isEmpty) {
+    return KignitMatch(kignit: kignits.first, tonic: 0, score: 0);
+  }
+  final top = matches.first;
+  if (top.kignit.id == KignitId.batiMajor) {
+    final batiPcs = {
+      for (final d in scaleDegrees(top.kignit)) (top.tonic + d) % 12,
+    };
+    for (final alt in matches.skip(1).take(3)) {
+      if (alt.kignit.id == KignitId.tizitaMajor &&
+          alt.score >= top.score * 0.85) {
+        final tizitaPcs = {
+          for (final d in scaleDegrees(alt.kignit)) (alt.tonic + d) % 12,
+        };
+        if (batiPcs.length == tizitaPcs.length &&
+            batiPcs.containsAll(tizitaPcs)) {
+          return alt;
+        }
+      }
+    }
+  }
+  return top;
 }
 
 /// Groups chronological plucks into Begena sheet lines (`List<ExtractedStringLine>`),
@@ -434,21 +510,25 @@ StringExtractionResult extractBegenaStringsSync({
   }
 
   onProgress?.call('separating', 18);
-  final resolvedMatch = knownMatch ??
-      (() {
-        final res = analyzePreprocessedSync(
-          preprocessed,
-          onProgress: (subPct) {
-            onProgress?.call(
-              'separating',
-              18 + ((subPct * 18) ~/ 100),
-            );
-          },
+  late final KignitMatch resolvedMatch;
+  var tuningOffset = 0.0;
+  if (knownMatch != null) {
+    resolvedMatch = knownMatch;
+    final res = analyzePreprocessedSync(preprocessed);
+    tuningOffset = res.tuningOffsetSemitones;
+  } else {
+    final res = analyzePreprocessedSync(
+      preprocessed,
+      onProgress: (subPct) {
+        onProgress?.call(
+          'separating',
+          18 + ((subPct * 18) ~/ 100),
         );
-        return res.matches.isNotEmpty
-            ? res.matches.first
-            : KignitMatch(kignit: kignits.first, tonic: 0, score: 0);
-      })();
+      },
+    );
+    resolvedMatch = _disambiguateBegenaMatch(res.matches);
+    tuningOffset = res.tuningOffsetSemitones;
+  }
 
   final onsetBand = _applyBegenaOnsetBand(preprocessed, analysisSampleRate);
   onProgress?.call('separating', 40);
@@ -464,18 +544,13 @@ StringExtractionResult extractBegenaStringsSync({
     ];
   }
 
-  final band = _chooseInstrumentBand(
+  final candidates = _chooseCompactInstrumentCluster(
     preprocessed,
     analysisSampleRate,
     resolvedMatch.kignit,
     resolvedMatch.tonic,
+    tuningOffset,
     onsets,
-  );
-  final candidates = _scaleCandidatesInBand(
-    resolvedMatch.kignit,
-    resolvedMatch.tonic,
-    minHz: band.minHz,
-    maxHz: band.maxHz,
   );
 
   const winLen = 1024;
@@ -511,6 +586,7 @@ StringExtractionResult extractBegenaStringsSync({
       var bestFreq = cand.baseFreq;
       for (final cents in const [-18.0, 0.0, 18.0]) {
         final f = cand.baseFreq * math.pow(2.0, cents / 1200.0);
+        // Include 2f/3f harmonics because Begena's buzzing bridge concentrates energy in harmonics.
         final comb = _goertzelMag(wBuf, analysisSampleRate, f) +
             0.65 * _goertzelMag(wBuf, analysisSampleRate, f * 2.0) +
             0.35 * _goertzelMag(wBuf, analysisSampleRate, f * 3.0);
