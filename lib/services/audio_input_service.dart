@@ -82,8 +82,14 @@ class PlatformAudioInputService implements AudioInputService {
         echoCancel: false,
         noiseSuppress: false,
         autoGain: false,
+        // Never request audio focus or pause on focus loss so background
+        // mezmur playback (YouTube Music, Samsung Music, etc.) keeps playing
+        // uninterrupted while Kignit listens via the microphone.
+        audioInterruption: AudioInterruptionMode.none,
+        audioRouteChange: AudioRouteChangeMode.follow,
         androidConfig: AndroidRecordConfig(
           audioSource: AndroidAudioSource.mic,
+          manageBluetooth: false,
         ),
       ),
     );
