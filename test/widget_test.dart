@@ -304,6 +304,12 @@ void main() {
     }
     expect(find.text('Detected Kignit'), findsOneWidget);
     expect(find.text('← Adjust segment'), findsOneWidget);
+    await scrollDownTo(tester, find.text('Want better accuracy?'));
+    expect(find.text('Want better accuracy?'), findsOneWidget);
+    expect(
+      find.textContaining('Play the mezmur in a background music app'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

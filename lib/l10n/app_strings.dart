@@ -34,6 +34,12 @@ class AppStrings {
   String get speakerHint => isAmharic
       ? 'በሳምሰንግ ሙዚቃ ወይም በዩቲዩብ ሙዚቃ ይክፈቱና «መዝሙር አዳምጥ»ን ይጫኑ — ከስፒከሩ የሚሰማውን ያዳምጣል።'
       : 'Start the mezmur on YouTube Music or Samsung Music, then press Listen — it captures audio from your speaker.';
+  String get uploadAccuracyTipTitle => isAmharic
+      ? 'ለበለጠ ትክክለኛ ውጤት'
+      : 'Want better accuracy?';
+  String get uploadAccuracyTipBody => isAmharic
+      ? 'መዝሙሩን ከጀርባ (በYouTube Music ወይም በSamsung Music) ከፍተው «መዝሙር አዳምጥ»ን ይጠቀሙ — በቀጥታ ማዳመጥ ከፋይል ይልቅ ቅኝቱን በበለጠ ትክክለኛነት ይለያል።'
+      : 'Play the mezmur in a background music app and use "Listen to Mezmur" — live speaker listening gives higher accuracy than file upload.';
   String get liveInputLabel => isAmharic ? 'ቀጥታ ድምፅ' : 'Live input';
   String get noClearPitch => isAmharic ? '… ግልጽ ድምፅ የለም' : '… no clear pitch';
   String get lowMicTitle =>

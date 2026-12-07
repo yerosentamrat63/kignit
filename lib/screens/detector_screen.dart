@@ -785,6 +785,15 @@ class _DetectorScreenState extends State<DetectorScreen> {
               isTop: i == 0,
               strings: s,
             ),
+            if (i == 0 && _loadedAudio != null) ...[
+              const SizedBox(height: 12),
+              KignitNoticeBanner(
+                icon: Icons.hearing_rounded,
+                title: s.uploadAccuracyTipTitle,
+                body: s.uploadAccuracyTipBody,
+                tone: KignitNoticeTone.tip,
+              ),
+            ],
           ],
         ],
       ],
