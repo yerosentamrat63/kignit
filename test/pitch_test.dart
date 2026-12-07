@@ -72,6 +72,17 @@ void main() {
       final ambasselTop = matchKignit(ambasselHist).first;
       expect(ambasselTop.kignit.id, KignitId.ambassel);
       expect(ambasselTop.tonic, 2);
+
+      // C Bati Major: C(0), E(4), F(5), G(7), B(11)
+      final batiHist = List<double>.filled(12, 0.0);
+      batiHist[0] = 50;
+      batiHist[4] = 40;
+      batiHist[5] = 30;
+      batiHist[7] = 40;
+      batiHist[11] = 30;
+      final batiTop = matchKignit(batiHist).first;
+      expect(batiTop.kignit.id, KignitId.batiMajor);
+      expect(batiTop.tonic, 0);
     });
 
     test('computes scale notes and intervals accurately', () {
@@ -80,6 +91,12 @@ void main() {
       );
       expect(scaleIntervals(tizitaMajor), [2, 2, 3, 2, 3]);
       expect(formatScaleSteps(tizitaMajor), '1 – 1 – 1½ – 1 – 1½');
+      final batiMajor = kignits.firstWhere(
+        (k) => k.id == KignitId.batiMajor,
+      );
+      expect(scaleIntervals(batiMajor), [4, 1, 2, 4, 1]);
+      expect(formatScaleSteps(batiMajor), '2 – ½ – 1 – 2 – ½');
+      expect(scaleNotes(batiMajor, 0), ['C', 'E', 'F', 'G', 'B', 'C′']);
       final ambassel = kignits.firstWhere((k) => k.id == KignitId.ambassel);
       expect(formatScaleSteps(ambassel), '½ – 2 – 1 – ½ – 2');
       expect(scaleNotes(tizitaMajor, 0), ['C', 'D', 'E', 'G', 'A', 'C′']);
@@ -91,7 +108,6 @@ void main() {
 
     test('analyzeSamplesSync detects C Tizita Major melody', () {
       const sr = 4000;
-      // Emphasize tonic C4 and major third E4 so C Tizita Major clearly leads over G Bati Major
       const freqs = [261.63, 261.63, 293.66, 329.63, 329.63, 392.00, 440.00, 261.63];
       const samplesPerNote = sr ~/ 2; // 0.5s per segment
       final samples = Float32List(freqs.length * samplesPerNote);

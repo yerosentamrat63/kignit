@@ -77,8 +77,8 @@ void main() {
       const sr = 16000;
       const totalSeconds = 120;
       final samples = Float32List(sr * totalSeconds);
-      // G Bati Major (intervals 0,2,5,7,9): G4(392), A4(440), C5(523.25), D5(587.33), E5(659.25)
-      const freqs = [392.00, 392.00, 440.00, 523.25, 587.33, 659.25, 392.00];
+      // G Bati Major (intervals 0,4,5,7,11): G4(392), B4(493.88), C5(523.25), D5(587.33), F#5(739.99)
+      const freqs = [392.00, 392.00, 493.88, 523.25, 587.33, 739.99, 392.00];
       const slot = 8000; // 0.5s notes
 
       for (var pos = 0, note = 0; pos + slot <= samples.length; pos += slot, note++) {

@@ -235,7 +235,8 @@ const List<KignitTemplate> kignits = [
     amharic: 'ባቲ',
     description: 'Bright, festive mode used across Amhara and Oromo music.',
     descriptionAm: 'ብሩህና ደስ የሚያሰኝ ቅኝት፤ በአማራና በኦሮሞ ሙዚቃ በስፋት ይውላል።',
-    profile: [5, 0, 3, 0, 0, 3, 0, 4, 0, 3, 0, 0],
+    // Ethiopian Bati Major: 1 - 3 - 4 - 5 - 7 (C, E, F, G, B) -> steps 2 – ½ – 1 – 2 – ½
+    profile: [5, 0, 0, 0, 4, 3, 0, 4, 0, 0, 0, 3],
   ),
   KignitTemplate(
     id: KignitId.batiMinor,
