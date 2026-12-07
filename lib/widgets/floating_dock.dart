@@ -36,11 +36,11 @@ class FloatingDock extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
       child: Container(
         key: dockKey,
-        height: 64,
-        padding: const EdgeInsets.all(8),
+        height: 68,
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: c.dockBg,
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(34),
           border: Border.all(color: c.dockLine, width: 1),
           boxShadow: [
             BoxShadow(
@@ -51,57 +51,59 @@ class FloatingDock extends StatelessWidget {
           ],
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: items.map((item) {
             final tab = item.$1;
             final label = item.$2;
             final isActive = tab == activeTab;
 
-            return Semantics(
-              label: label,
-              button: true,
-              selected: isActive,
-              child: GestureDetector(
-                onTap: () => onSelect(tab),
-                behavior: HitTestBehavior.opaque,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  height: 48,
-                  constraints: const BoxConstraints(minWidth: 44),
-                  padding: isActive
-                      ? const EdgeInsets.fromLTRB(12, 0, 16, 0)
-                      : const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: isActive ? c.dockActive : Colors.transparent,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      CustomPaint(
-                        size: const Size.square(22),
-                        painter: _DockIconPainter(
-                          tab: tab,
-                          color: isActive
-                              ? const Color(0xFF11120D)
-                              : c.dockInactive,
+            return Expanded(
+              child: Semantics(
+                label: label,
+                button: true,
+                selected: isActive,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => onSelect(tab),
+                  behavior: HitTestBehavior.opaque,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    height: 54,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: isActive ? c.dockActive : Colors.transparent,
+                      borderRadius: BorderRadius.circular(26),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CustomPaint(
+                          size: const Size.square(20),
+                          painter: _DockIconPainter(
+                            tab: tab,
+                            color: isActive
+                                ? const Color(0xFF11120D)
+                                : c.dockInactive,
+                          ),
                         ),
-                      ),
-                      if (isActive) ...[
-                        const SizedBox(width: 7),
+                        const SizedBox(height: 3),
                         Text(
                           label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: KignitTheme.display(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF11120D),
-                            letterSpacing: strings.isAmharic ? -0.1 : -0.14,
+                            fontSize: 10.5,
+                            fontWeight:
+                                isActive ? FontWeight.w700 : FontWeight.w500,
+                            color: isActive
+                                ? const Color(0xFF11120D)
+                                : c.dockInactive,
+                            height: 1.05,
+                            letterSpacing: strings.isAmharic ? -0.1 : -0.15,
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
