@@ -227,7 +227,8 @@ const List<KignitTemplate> kignits = [
     amharic: 'ትዝታ (ደቂቅ)',
     description: 'Melancholic variant of Tizita.',
     descriptionAm: 'ለስለስ ያለና ሐዘን አዘል የትዝታ ዓይነት።',
-    profile: [5, 0, 0, 3, 0, 3, 0, 4, 0, 0, 3, 0],
+    // Abate (2009): C, D, Eb, G, Ab
+    profile: [5, 0, 3, 4, 0, 0, 0, 4, 3, 0, 0, 0],
   ),
   KignitTemplate(
     id: KignitId.batiMajor,
@@ -262,7 +263,8 @@ const List<KignitTemplate> kignits = [
     description:
         'Playful, spirited mode found in Ethiopian folk and church music.',
     descriptionAm: 'በኢትዮጵያ ባህላዊና መንፈሳዊ ዜማዎች ውስጥ የሚዘወተር ደማቅ ቅኝት።',
-    profile: [5, 3, 0, 0, 0, 3, 3, 0, 3, 0, 0, 0],
+    // Abate (2009): C, Db, F, Gb, A. Matches the begena library's Anchihoye.
+    profile: [5, 3, 0, 0, 0, 3, 3, 0, 0, 3, 0, 0],
   ),
 ];
 

@@ -171,8 +171,16 @@ void main() {
     }
     await tester.pump();
 
-    await scrollDownTo(tester, find.textContaining('PITCH DISTRIBUTION'));
-    expect(find.textContaining('PITCH DISTRIBUTION'), findsOneWidget);
+    // The live tone count is on the first screen, above the floating dock.
+    expect(find.text('6'), findsOneWidget);
+    expect(find.text('tones heard'), findsOneWidget);
+    expect(tester.getRect(find.text('tones heard')).bottom, lessThan(420));
+    expect(
+      tester.getRect(find.textContaining('Stop & Analyze')).bottom,
+      lessThan(740),
+    );
+
+    expect(find.text('Tone graph'), findsNothing);
 
     // Stop & analyze
     await scrollUpTo(tester, find.textContaining('Stop & Analyze'));

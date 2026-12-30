@@ -28,6 +28,43 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val tonePlayer = TonePlayer(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.kignit.app/tone_player")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> runCatching {
+                        tonePlayer.play(
+                            call.argument<ByteArray>("pcm") ?: ByteArray(0),
+                            call.argument<Int>("sampleRate") ?: 44100
+                        )
+                    }.fold(
+                        onSuccess = { result.success(it) },
+                        onFailure = { result.error("PLAY_FAILED", it.message, null) }
+                    )
+
+                    "stop" -> {
+                        tonePlayer.stop()
+                        result.success(null)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+        val updater = AppUpdater(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.kignit.app/updater")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "appInfo" -> result.success(updater.appInfo())
+                    "installApk" -> runCatching {
+                        updater.install(call.argument<String>("path").orEmpty())
+                    }.fold(
+                        onSuccess = { result.success(it) },
+                        onFailure = { result.error("INSTALL_FAILED", it.message, null) }
+                    )
+
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

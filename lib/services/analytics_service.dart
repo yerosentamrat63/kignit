@@ -62,6 +62,9 @@ class AnalyticsService {
         'tone_count': toneCount,
       });
 
+  void logEarLesson({required String lessonId, required int score}) =>
+      _log('ear_lesson_done', {'lesson_id': lessonId, 'score': score});
+
   void logOpenSong({
     required String songId,
     required String kignit,

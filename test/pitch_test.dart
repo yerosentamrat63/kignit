@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kignit/core/audio_analyzer.dart';
 import 'package:kignit/core/history_store.dart';
+import 'package:kignit/core/begena_library.dart';
 import 'package:kignit/core/pitch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -83,6 +84,28 @@ void main() {
       final batiTop = matchKignit(batiHist).first;
       expect(batiTop.kignit.id, KignitId.batiMajor);
       expect(batiTop.tonic, 0);
+    });
+
+    test('every scale is distinct and wins on its own notes', () {
+      expect(kignits.map((k) => k.profile.join(',')).toSet(),
+          hasLength(kignits.length));
+      for (final k in kignits) {
+        for (var tonic = 0; tonic < 12; tonic++) {
+          final hist = List<double>.generate(
+              12, (i) => k.profile[(i - tonic + 12) % 12] * 10.0);
+          final top = matchKignit(hist).first;
+          expect((top.kignit.id, top.tonic), (k.id, tonic));
+        }
+      }
+    });
+
+    test('Tizita Minor, Bati Minor and Anchihoye use the published notes', () {
+      KignitTemplate byId(KignitId id) =>
+          kignits.firstWhere((k) => k.id == id);
+      expect(scaleDegrees(byId(KignitId.tizitaMinor)), [0, 2, 3, 7, 8]);
+      expect(scaleDegrees(byId(KignitId.batiMinor)), [0, 3, 5, 7, 10]);
+      expect(scaleDegrees(byId(KignitId.anchihoye)),
+          kBegenaKignits.firstWhere((k) => k.id == 'anchihoye').intervals);
     });
 
     test('computes scale notes and intervals accurately', () {

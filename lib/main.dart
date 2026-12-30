@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/begena_library.dart';
+import 'core/ear_training.dart';
 import 'core/history_store.dart';
 import 'core/settings_store.dart';
 import 'firebase_options.dart';
 import 'l10n/app_strings.dart';
 import 'screens/detector_screen.dart';
+import 'screens/ear_training_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/language_screen.dart';
 import 'screens/library_screen.dart';
@@ -19,10 +21,13 @@ import 'screens/song_detail_screen.dart';
 import 'screens/tuner_screen.dart';
 import 'services/analytics_service.dart';
 import 'services/audio_input_service.dart';
+import 'services/tone_player.dart';
+import 'services/update_service.dart';
 import 'theme/kignit_theme.dart';
 import 'widgets/coach_mark_overlay.dart';
 import 'widgets/floating_dock.dart';
 import 'widgets/grain_overlay.dart';
+import 'widgets/update_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,6 +53,9 @@ Future<void> main() async {
       historyStore: history,
       libraryStore: library,
       audioInputService: PlatformAudioInputService(),
+      updateController: defaultTargetPlatform == TargetPlatform.android
+          ? UpdateController(PlatformUpdateBackend())
+          : null,
     ),
   );
 }
@@ -59,12 +67,14 @@ class KignitApp extends StatelessWidget {
     required this.historyStore,
     required this.audioInputService,
     this.libraryStore,
+    this.updateController,
   });
 
   final SettingsStore settingsStore;
   final HistoryStore historyStore;
   final AudioInputService audioInputService;
   final LibraryStore? libraryStore;
+  final UpdateController? updateController;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +97,7 @@ class KignitApp extends StatelessWidget {
                   historyStore: historyStore,
                   libraryStore: libraryStore ?? LibraryStore(),
                   audioInputService: audioInputService,
+                  updateController: updateController,
                 )
               : Builder(
                   builder: (navContext) => OnboardingScreen(
@@ -117,20 +128,25 @@ class KignitHomeShell extends StatefulWidget {
     required this.historyStore,
     required this.libraryStore,
     required this.audioInputService,
+    this.updateController,
   });
 
   final SettingsStore settingsStore;
   final HistoryStore historyStore;
   final LibraryStore libraryStore;
   final AudioInputService audioInputService;
+  final UpdateController? updateController;
 
   @override
   State<KignitHomeShell> createState() => _KignitHomeShellState();
 }
 
-class _KignitHomeShellState extends State<KignitHomeShell> {
+class _KignitHomeShellState extends State<KignitHomeShell>
+    with WidgetsBindingObserver {
   KignitTab _activeTab = KignitTab.detector;
   BegenaSong? _tunerTargetSong;
+  final EarProgressStore _earProgress = EarProgressStore();
+  final TonePlayer _tonePlayer = PlatformTonePlayer();
 
   final GlobalKey _detGlobeKey = GlobalKey();
   final GlobalKey _libGlobeKey = GlobalKey();
@@ -160,12 +176,41 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
     if (!widget.libraryStore.loaded) {
       unawaited(widget.libraryStore.load());
     }
+    unawaited(_earProgress.load());
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(widget.updateController?.check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _earProgress.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.updateController?.onResumed());
+    }
   }
 
   void _openLanguageScreen() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => LanguageScreen(settings: widget.settingsStore),
+      ),
+    );
+  }
+
+  void _openEarTraining() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EarTrainingScreen(
+          strings: AppStrings.of(widget.settingsStore.isAmharic),
+          progress: _earProgress,
+          player: _tonePlayer,
+        ),
       ),
     );
   }
@@ -365,6 +410,7 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
                         libraryStore: widget.libraryStore,
                         onTuneForSong: _tuneForSong,
                         onOpenLanguage: _openLanguageScreen,
+                        onOpenEarTraining: _openEarTraining,
                         isTabActive: _activeTab == KignitTab.detector,
                         globeKey: _detGlobeKey,
                         ringKey: _detRingKey,
@@ -382,6 +428,7 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
                       ReferenceScreen(
                         strings: strings,
                         onOpenLanguage: _openLanguageScreen,
+                        onOpenEarTraining: _openEarTraining,
                         globeKey: _refGlobeKey,
                         tonicKey: _refTonicKey,
                         scaleCardKey: _refScaleKey,
@@ -433,6 +480,16 @@ class _KignitHomeShellState extends State<KignitHomeShell> {
                     dockKey: _dockKey,
                   ),
                 ),
+                if (widget.updateController != null && !showCoach)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 96 + MediaQuery.viewPaddingOf(context).bottom,
+                    child: UpdateBanner(
+                      controller: widget.updateController!,
+                      strings: strings,
+                    ),
+                  ),
                 if (showCoach)
                   CoachMarkOverlay(
                     key: ValueKey('coach-${_activeTab.name}'),

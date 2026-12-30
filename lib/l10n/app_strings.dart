@@ -1,3 +1,4 @@
+import '../core/ear_training.dart';
 import '../core/pitch.dart';
 
 class AppStrings {
@@ -40,7 +41,6 @@ class AppStrings {
   String get uploadAccuracyTipBody => isAmharic
       ? 'መዝሙሩን ከጀርባ (በYouTube Music ወይም በSamsung Music) ከፍተው «መዝሙር አዳምጥ»ን ይጠቀሙ — በቀጥታ ማዳመጥ ከፋይል ይልቅ ቅኝቱን በበለጠ ትክክለኛነት ይለያል።'
       : 'Play the mezmur in a background music app and use "Listen to Mezmur" — live speaker listening gives higher accuracy than file upload.';
-  String get liveInputLabel => isAmharic ? 'ቀጥታ ድምፅ' : 'Live input';
   String get noClearPitch => isAmharic ? '… ግልጽ ድምፅ የለም' : '… no clear pitch';
   String get lowMicTitle =>
       isAmharic ? 'ድምፁ በጣም ዝቅተኛ ነው' : 'Mic level is very low';
@@ -59,15 +59,20 @@ class AppStrings {
   String get resetBtn => isAmharic ? 'ዳግም አስጀምር' : 'Reset';
   String get analyzeSegmentBtn =>
       isAmharic ? 'ይህን ክፍል ለይ' : 'Analyze This Segment';
-  String pitchDistributionLabel(int count) => isAmharic
-      ? 'የተሰሙ ድምፆች · $count ኖታዎች'
-      : 'Pitch distribution · $count notes';
-  String toneProgressTitle(int count) => isAmharic
-      ? (count >= 600 ? 'ጥሩ ናሙና · $count ኖታ' : 'ተጨማሪ ድምፅ ያስፈልጋል · $count / 900+')
-      : (count >= 600 ? 'Strong sample · $count tones' : 'Low sample · $count / 900+ tones');
-  String get aimLongerTip => isAmharic
-      ? 'ለትክክለኛ ውጤት 900–1000+ ድምፆች እንዲሰሙ ረዘም ያለ ክፍል ይምረጡ።'
-      : 'Record or select a slightly longer clip for the sharpest match.';
+  String get tonesHeardLabel => isAmharic ? 'ድምፆች ተሰምተዋል' : 'tones heard';
+  String get listeningLabel => isAmharic ? 'በማዳመጥ ላይ…' : 'Listening…';
+  String get keepListeningTip => isAmharic
+      ? 'ለበለጠ ትክክለኛ ውጤት ማዳመጥዎን ይቀጥሉ።'
+      : 'Keep listening for a surer result.';
+  String get enoughTonesTip => isAmharic
+      ? 'በቂ ድምፅ ተሰምቷል። አሁን ማቆም ይችላሉ።'
+      : 'That is enough tones. You can stop now.';
+  String get fewTonesResultTip => isAmharic
+      ? 'የተሰሙት ድምፆች ጥቂት ናቸው። ረዘም ያለ ክፍል ይሞክሩ።'
+      : 'Few tones were heard. Try a longer clip to be sure.';
+  String get goodSampleTip =>
+      isAmharic ? 'ውጤቱ በበቂ ድምፅ ላይ የተመሠረተ ነው።' : 'Based on a good number of tones.';
+  String onTonic(String note) => isAmharic ? 'መነሻ $note' : 'on $note';
   String get detectedKignitHeading =>
       isAmharic ? 'የተገኘው ቅኝት' : 'Detected Kignit';
   String get adjustSegmentBtn =>
@@ -235,8 +240,8 @@ class AppStrings {
   String get coachDetRingTitle =>
       isAmharic ? 'ቅኝቱን ይመልከቱ' : 'See the scale';
   String get coachDetRingBody => isAmharic
-      ? 'ቀለበቱ የተገኘውን ቅኝት አምስት ኖታዎች ያሳያል።'
-      : 'The ring lights the five notes of the detected kignit.';
+      ? 'የሚሰማው ድምፅ ክር ይንቀጠቀጣል፤ ብዙ የተሰማ ድምፅ ክሩ ይሞላል።'
+      : 'The string you hear vibrates, and tones heard more often fill up.';
   String get coachDetActionTitle =>
       isAmharic ? 'መዝሙር ይለዩ' : 'Detect a mezmur';
   String get coachDetActionBody => isAmharic
@@ -407,4 +412,158 @@ class AppStrings {
       isAmharic ? 'ወደ መዝሙር ቤት አስቀምጥ' : 'Save to Library';
   String get savedToLibraryBtn =>
       isAmharic ? 'በመዝሙር ቤት ተቀምጧል ✓' : 'Saved to Library ✓';
+
+  // App updates
+  String updateAvailableTitle(String version) => isAmharic
+      ? 'አዲስ የቅኝት ስሪት $version ወጥቷል'
+      : 'Kignit $version is available';
+  String get updateAvailableBody => isAmharic
+      ? 'አዲሱን ስሪት ይጫኑ። ያስቀመጧቸው መዝሙሮችና ታሪክዎ አይጠፉም።'
+      : 'Install the new version. Your saved songs and history are kept.';
+  String updateDownloading(int pct) =>
+      isAmharic ? 'በማውረድ ላይ… $pct%' : 'Downloading… $pct%';
+  String get updateNeedsPermission => isAmharic
+      ? 'ቅኝት መተግበሪያዎችን እንዲጭን ይፍቀዱ፣ ከዚያ ተመልሰው «ጫን»ን ይጫኑ።'
+      : 'Allow Kignit to install apps, then come back and tap Install.';
+  String get updateReady => isAmharic
+      ? 'ወርዷል። ለመጨረስ «ጫን»ን ይጫኑ።'
+      : 'Downloaded. Tap Install to finish.';
+  String get updateFailed => isAmharic
+      ? 'ማዘመን አልተቻለም። ኢንተርኔትዎን አረጋግጠው እንደገና ይሞክሩ።'
+      : "Couldn't update. Check your internet and try again.";
+  String get updateBtn => isAmharic ? 'አዘምን' : 'Update';
+  String get updateInstallBtn => isAmharic ? 'ጫን' : 'Install';
+  String get updateRetryBtn => isAmharic ? 'እንደገና ሞክር' : 'Try again';
+  String get updateLaterBtn => isAmharic ? 'በኋላ' : 'Later';
+
+  // Ear training
+  String get earTitle => isAmharic ? 'ጆሮዎን ያሠልጥኑ' : 'Train your ear';
+  String get earCardBody => isAmharic
+      ? 'ድምፆችንና ቅኝቶችን በጆሮዎ መለየት ይማሩ።'
+      : 'Learn to recognise tones and kignits yourself.';
+  String get earLead => isAmharic
+      ? 'መጀመሪያ ቅኝቶቹን ያዳምጡ፣ ከዚያ የሰሙትን በመለየት ይለማመዱ።'
+      : 'Listen to the kignits first, then practise naming what you hear.';
+  String get earExploreTitle =>
+      isAmharic ? 'ቅኝቶቹን ያዳምጡ' : 'Listen to the kignits';
+  String get earToneSection => isAmharic ? 'ድምፁን ይለዩ' : 'Name the tone';
+  String get earToneSectionBody => isAmharic
+      ? 'መነሻው ድምፅ ይሰማል፣ ከዚያ ሌላ ድምፅ። የትኛው ነው?'
+      : 'You hear the home tone, then another. Which one is it?';
+  String get earKignitSection => isAmharic ? 'ቅኝቱን ይለዩ' : 'Name the kignit';
+  String get earKignitSectionBody => isAmharic
+      ? 'አጭር ዜማ ይሰማል። በየትኛው ቅኝት ነው?'
+      : 'You hear a short melody. Which kignit is it in?';
+  String get earBest => isAmharic ? 'ምርጥ' : 'Best';
+
+  String earLessonTitle(EarLesson lesson) {
+    if (lesson.kind == LessonKind.kignit) {
+      return switch (lesson.optionCount) {
+        2 => isAmharic ? 'ሁለት ቅኝቶች' : 'Two kignits',
+        4 => isAmharic ? 'አራት ቅኝቶች' : 'Four kignits',
+        _ => isAmharic ? 'ሁሉም ስድስቱ' : 'All six',
+      };
+    }
+    final name = kignitById(lesson.toneScale!).localizedName(isAmharic);
+    if (lesson.optionCount == 3) {
+      return isAmharic ? '$name · 3 ድምፆች' : '$name · 3 tones';
+    }
+    return name;
+  }
+
+  String earLessonSubtitle(EarLesson lesson) {
+    if (lesson.kind == LessonKind.kignit) {
+      if (lesson.optionCount == KignitId.values.length) {
+        return isAmharic ? 'ደቂቆቹንም ይጨምራል' : 'Adds the minor versions';
+      }
+      return lesson.choices
+          .map((id) => kignitById(id).localizedName(isAmharic))
+          .join(isAmharic ? '፣ ' : ', ');
+    }
+    final scale = kignitById(lesson.toneScale!);
+    return lesson.steps
+        .map((step) => pitchNames[stepOffset(scale, step) % 12])
+        .join('  ');
+  }
+
+  String get earPitchLabel => isAmharic ? 'የድምፅ ከፍታ' : 'Pitch';
+  String earPitchName(TonePitch pitch) => switch (pitch) {
+        TonePitch.low => isAmharic ? 'ዝቅተኛ' : 'Low',
+        TonePitch.medium => isAmharic ? 'መካከለኛ' : 'Medium',
+        TonePitch.high => isAmharic ? 'ከፍተኛ' : 'High',
+      };
+
+  String get earPlayScale => isAmharic ? 'ቅኝቱን አጫውት' : 'Play scale';
+  String get earPlayPhrase => isAmharic ? 'ዜማ አጫውት' : 'Play melody';
+  String get earTapTones =>
+      isAmharic ? 'ድምፁን ለመስማት ይንኩ' : 'Tap a tone to hear it';
+  String get earListenFor => isAmharic ? 'ምን ያዳምጣሉ?' : 'What to listen for';
+  String get earPhraseNote => isAmharic
+      ? 'ዜማዎቹ ለልምምድ የተዘጋጁ ናቸው እንጂ መዝሙሮች አይደሉም።'
+      : 'Melodies are made up for practice. They are not real mezmurs.';
+
+  String earHint(KignitId id) => switch (id) {
+        KignitId.tizitaMajor => isAmharic
+            ? 'ሁሉም እርምጃዎች ሰፊ ናቸው፤ ተጠጋግተው የሚሰሙ ሁለት ድምፆች የሉም።'
+            : 'Every step is wide. No two tones sound squeezed together.',
+        KignitId.tizitaMinor => isAmharic
+            ? 'ሁለተኛውና ሦስተኛው፣ አራተኛውና አምስተኛው ድምፆች በጣም ይቀራረባሉ።'
+            : 'Two close pairs: the 2nd and 3rd tones, and the 4th and 5th.',
+        KignitId.batiMajor => isAmharic
+            ? 'በትልቅ ዝላይ ይጀምራል፤ መጨረሻው ድምፅ ወደ መነሻው በጣም ይጠጋል።'
+            : 'Starts with a big jump, and the last tone pulls up into home.',
+        KignitId.batiMinor => isAmharic
+            ? 'በዝላይ ይጀምራል፤ ነገር ግን በጣም የሚቀራረቡ ድምፆች የሉትም።'
+            : 'Starts with a jump, but no two tones sound squeezed together.',
+        KignitId.ambassel => isAmharic
+            ? 'ከመነሻው በጣም ቅርብ በሆነ ድምፅ ይጀምራል፣ ከዚያ ትልቅ ዝላይ ይከተላል።'
+            : 'Opens with a tiny step up from home, then a big jump.',
+        KignitId.anchihoye => isAmharic
+            ? 'እንደ አምባሰል በትንሽ እርምጃ ይጀምራል፤ መሃል ላይ ግን ሌላ ትንሽ እርምጃ አለው።'
+            : 'Opens like Ambassel, but has a second tiny step in the middle.',
+      };
+
+  String get earToneQuestion =>
+      isAmharic ? 'ሁለተኛው ድምፅ የትኛው ነው?' : 'Which tone came second?';
+  String earToneInstruction(String home) => isAmharic
+      ? 'የመጀመሪያው ድምፅ ሁልጊዜ $home ነው።'
+      : 'The first tone is always $home.';
+  String get earKignitQuestion =>
+      isAmharic ? 'ይህ የትኛው ቅኝት ነው?' : 'Which kignit is this?';
+  String get earKignitInstruction => isAmharic
+      ? 'ዜማው የሚጀምረውና የሚያበቃው በመነሻው ድምፅ ነው።'
+      : 'The melody starts and ends on its home tone.';
+  String get earCompareHint => isAmharic
+      ? 'ለማነጻጸር ማንኛውንም መልስ ይንኩና ያዳምጡ።'
+      : 'Tap any answer to hear it and compare.';
+  String get earPlayAgain => isAmharic ? 'እንደገና አጫውት' : 'Play again';
+  String get earPlaying => isAmharic ? 'በመጫወት ላይ…' : 'Playing…';
+  String earCorrect(String answer) =>
+      isAmharic ? 'ትክክል! $answer' : 'Correct! $answer';
+  String earWrong(String answer) =>
+      isAmharic ? 'ትክክለኛው መልስ፦ $answer' : 'It was $answer';
+  String get earNext => isAmharic ? 'ቀጣይ' : 'Next';
+  String get earSeeScore => isAmharic ? 'ውጤት እይ' : 'See score';
+  String get earTryAgain => isAmharic ? 'እንደገና ሞክር' : 'Try again';
+  String get earDone => isAmharic ? 'ጨርስ' : 'Done';
+  String get earNewBest => isAmharic ? 'አዲስ ምርጥ ውጤት!' : 'New best score!';
+  String earResult(int score) {
+    if (score >= 8) {
+      return isAmharic
+          ? 'በጣም ጥሩ! ለሚቀጥለው ትምህርት ዝግጁ ነዎት።'
+          : 'Great ears. You are ready for the next lesson.';
+    }
+    if (score >= 5) {
+      return isAmharic
+          ? 'ጥሩ ጅምር። እንደገና ሲሞክሩ ይሻሻላል።'
+          : 'Good start. Another round will sharpen it.';
+    }
+    return isAmharic
+        ? 'ቅኝቶቹን እንደገና ያዳምጡና ይሞክሩ።'
+        : 'Listen to the kignits again, then give it another try.';
+  }
+
+  String get earMutedTitle => isAmharic ? 'ድምፅ አይሰማም' : 'No sound';
+  String get earMutedBody =>
+      isAmharic ? 'የስልክዎን የሚዲያ ድምፅ ከፍ ያድርጉ።' : "Turn up your phone's media volume.";
 }

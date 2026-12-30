@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../theme/kignit_theme.dart';
+import '../widgets/ear_training_card.dart';
 import '../widgets/kignit_header.dart';
 import '../widgets/kignit_notice.dart';
 
@@ -11,6 +12,7 @@ class ReferenceScreen extends StatefulWidget {
     super.key,
     required this.strings,
     required this.onOpenLanguage,
+    this.onOpenEarTraining,
     this.globeKey,
     this.tonicKey,
     this.scaleCardKey,
@@ -18,6 +20,7 @@ class ReferenceScreen extends StatefulWidget {
 
   final AppStrings strings;
   final VoidCallback onOpenLanguage;
+  final VoidCallback? onOpenEarTraining;
   final Key? globeKey;
   final Key? tonicKey;
   final Key? scaleCardKey;
@@ -55,6 +58,10 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           globeKey: widget.globeKey,
         ),
         const SizedBox(height: 22),
+        if (widget.onOpenEarTraining != null) ...[
+          EarTrainingCard(strings: s, onTap: widget.onOpenEarTraining!),
+          const SizedBox(height: 14),
+        ],
 
         // Collapsible Tonic selector matching Reference.dc.html
         Material(

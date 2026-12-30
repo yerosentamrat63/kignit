@@ -28,3 +28,32 @@ flutter analyze
 flutter test
 flutter build apk --debug
 ```
+
+### Publishing an update
+
+Kignit checks the latest GitHub release when it opens and offers any version newer than the installed one.
+
+1. Raise **both** numbers in `pubspec.yaml`, e.g. `version: 1.1.0+2` to `version: 1.2.0+3`.
+2. Run `flutter build apk --release --split-per-abi`, then `flutter build apk --release`.
+3. Publish a GitHub release tagged `v1.2.0`. Name the files exactly like this, because the app looks for these names: `Kignit-v1.2.0-arm64-v8a.apk`, `Kignit-v1.2.0-armeabi-v7a.apk`, `Kignit-v1.2.0-universal.apk`. Attach the APKs before publishing.
+
+Every release must be signed with the same key, or Android refuses the update. Drafts and pre-releases are not offered to users.
+
+### Release signing
+
+Google Play rejects builds signed with the debug key. Create a keystore once, back it up safely, and never commit it:
+
+```powershell
+keytool -genkeypair -v -keystore android/kignit-release.jks -alias kignit -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Then create `android/key.properties` (git-ignored; `storeFile` is relative to `android/`):
+
+```properties
+storeFile=kignit-release.jks
+storePassword=<your password>
+keyAlias=kignit
+keyPassword=<your password>
+```
+
+Without this file, release builds fall back to the debug key and print a warning.

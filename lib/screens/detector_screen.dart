@@ -7,15 +7,17 @@ import 'package:flutter/material.dart';
 import '../core/audio_analyzer.dart';
 import '../core/begena_library.dart';
 import '../core/history_store.dart';
+import '../core/live_pitch_accumulator.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../services/analytics_service.dart';
 import '../services/audio_input_service.dart';
 import '../theme/kignit_theme.dart';
+import '../widgets/ear_training_card.dart';
 import '../widgets/kignit_header.dart';
 import '../widgets/kignit_notice.dart';
+import '../widgets/lyre_strings.dart';
 import '../widgets/match_result_card.dart';
-import '../widgets/note_ring_painter.dart';
 import '../widgets/waveform_cropper.dart';
 import 'string_extract_screen.dart';
 
@@ -56,6 +58,7 @@ class DetectorScreen extends StatefulWidget {
     required this.onOpenLanguage,
     this.libraryStore,
     this.onTuneForSong,
+    this.onOpenEarTraining,
     this.isTabActive = true,
     this.globeKey,
     this.ringKey,
@@ -68,6 +71,7 @@ class DetectorScreen extends StatefulWidget {
   final LibraryStore? libraryStore;
   final void Function(BegenaSong song)? onTuneForSong;
   final VoidCallback onOpenLanguage;
+  final VoidCallback? onOpenEarTraining;
   final bool isTabActive;
   final Key? globeKey;
   final Key? ringKey;
@@ -81,11 +85,13 @@ class _DetectorScreenState extends State<DetectorScreen> {
   DetectorStatus _status = DetectorStatus.idle;
   String? _error;
   List<double> _histogram = List<double>.filled(12, 0.0);
+  LivePitchAccumulator _livePitch = LivePitchAccumulator();
   List<KignitMatch> _matches = [];
   double _elapsed = 0.0;
   int _progress = 0;
   double _liveLevel = 0.0;
   double _liveFreq = 0.0;
+  int _toneCount = 0;
 
   DecodedAudioFile? _loadedAudio;
   Float32List _waveformPeaks = Float32List(0);
@@ -132,7 +138,9 @@ class _DetectorScreenState extends State<DetectorScreen> {
       _matches = [];
       _pendingEntry = null;
       _savedFlash = false;
+      _livePitch = LivePitchAccumulator();
       _histogram = List<double>.filled(12, 0.0);
+      _toneCount = 0;
       _liveLevel = 0.0;
       _liveFreq = 0.0;
       _elapsed = 0.0;
@@ -144,15 +152,14 @@ class _DetectorScreenState extends State<DetectorScreen> {
     try {
       await widget.audioInput.startMicStream((frame) {
         if (!mounted || _status != DetectorStatus.recording) return;
-        final freq = autoCorrelate(frame.samples, frame.sampleRate);
-        final nextHist = List<double>.from(_histogram);
-        if (freq > 60 && freq < 1500) {
-          nextHist[freqToPitchClass(freq)] += 1;
-        }
+        final freq = _livePitch.addFrame(frame.samples, frame.sampleRate);
         setState(() {
           _liveLevel = frame.rmsLevel;
           _liveFreq = freq;
-          _histogram = nextHist;
+          if (freq > 0) {
+            _histogram = _livePitch.histogram;
+            _toneCount = _livePitch.noteCount;
+          }
         });
       });
 
@@ -184,7 +191,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
     setState(() => _status = DetectorStatus.analyzing);
 
     final results = matchKignit(_histogram).take(5).toList();
-    final totalNotes = _histogram.fold<int>(0, (sum, v) => sum + v.round());
+    final totalNotes = _livePitch.noteCount;
 
     setState(() {
       _matches = results;
@@ -242,6 +249,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
         _segmentEnd = initialEnd;
         _selectedDuration = math.min(duration, maxSegmentSeconds.toDouble());
         _histogram = List<double>.filled(12, 0.0);
+        _toneCount = 0;
         _status = DetectorStatus.cropping;
       });
     } catch (e) {
@@ -340,6 +348,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
       _error = null;
       _matches = [];
       _histogram = List<double>.filled(12, 0.0);
+      _toneCount = 0;
       _progress = 0;
       _status = DetectorStatus.analyzing;
     });
@@ -359,6 +368,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
 
       setState(() {
         _histogram = result.histogram;
+        _toneCount = result.totalNotes;
         _matches = result.matches;
         _status = DetectorStatus.done;
         _pendingEntry = _PendingSave(
@@ -416,7 +426,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
   Widget build(BuildContext context) {
     final c = context.kignit;
     final s = widget.strings;
-    final totalNotes = _histogram.fold<int>(0, (sum, v) => sum + v.round());
+    final isRecording = _status == DetectorStatus.recording;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(
@@ -431,7 +441,8 @@ class _DetectorScreenState extends State<DetectorScreen> {
           brandName: s.brand,
           titleA: s.detectorTitleA,
           titleB: s.detectorTitleB,
-          lead: s.detectorLead,
+          // Dropped while listening so everything live fits without scrolling.
+          lead: isRecording ? null : s.detectorLead,
           isAmharic: s.isAmharic,
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
@@ -441,19 +452,9 @@ class _DetectorScreenState extends State<DetectorScreen> {
 
         if (_status == DetectorStatus.idle ||
             _status == DetectorStatus.recording ||
+            _status == DetectorStatus.done ||
             _status == DetectorStatus.error) ...[
-          Center(
-            child: Container(
-              key: widget.ringKey,
-              child: NoteRingWidget(
-                pitchNames: s.pitchNames,
-                activeMatch: _matches.isNotEmpty ? _matches.first : null,
-                histogram: _histogram,
-                liveLevel: _liveLevel,
-                isRecording: _status == DetectorStatus.recording,
-              ),
-            ),
-          ),
+          _buildStringsCard(context),
           const SizedBox(height: 16),
         ] else
           const SizedBox(height: 12),
@@ -499,7 +500,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
                   onPressed: _stopRecording,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: c.dangerFg,
-                    foregroundColor: Colors.white,
+                    foregroundColor: c.isDark ? c.bg : Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
@@ -511,32 +512,27 @@ class _DetectorScreenState extends State<DetectorScreen> {
                     style: KignitTheme.display(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      color: c.isDark ? c.bg : Colors.white,
                       letterSpacing: -0.17,
                     ),
                   ),
                 ),
               ),
 
-            if (_status != DetectorStatus.cropping &&
+            if (!isRecording &&
+                _status != DetectorStatus.cropping &&
                 _status != DetectorStatus.loading) ...[
               const SizedBox(height: 12),
               SizedBox(
                 height: 56,
                 child: OutlinedButton.icon(
-                  onPressed: _status == DetectorStatus.recording ||
-                          _status == DetectorStatus.analyzing
+                  onPressed: _status == DetectorStatus.analyzing
                       ? null
                       : _pickAndLoadFile,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: c.ink,
                     disabledForegroundColor: c.mute.withValues(alpha: 0.5),
-                    side: BorderSide(
-                      color: _status == DetectorStatus.recording
-                          ? c.acc.withValues(alpha: 0.35)
-                          : c.acc,
-                      width: 1.5,
-                    ),
+                    side: BorderSide(color: c.acc, width: 1.5),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
                     ),
@@ -547,7 +543,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
                     style: KignitTheme.display(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: _status == DetectorStatus.recording ? c.mute : c.ink,
+                      color: c.ink,
                       letterSpacing: -0.17,
                     ),
                   ),
@@ -568,6 +564,12 @@ class _DetectorScreenState extends State<DetectorScreen> {
           ),
         ],
 
+        if (_status == DetectorStatus.idle &&
+            widget.onOpenEarTraining != null) ...[
+          const SizedBox(height: 12),
+          EarTrainingCard(strings: s, onTap: widget.onOpenEarTraining!),
+        ],
+
         if (_error != null) ...[
           const SizedBox(height: 14),
           KignitNoticeBanner(
@@ -577,10 +579,14 @@ class _DetectorScreenState extends State<DetectorScreen> {
           ),
         ],
 
-        // Live Input Card (Recording state)
-        if (_status == DetectorStatus.recording) ...[
-          const SizedBox(height: 16),
-          _buildLiveInputCard(context),
+        if (isRecording && _liveLevel < 0.01 && _elapsed > 2.0) ...[
+          const SizedBox(height: 14),
+          KignitNoticeBanner(
+            icon: Icons.mic_off_rounded,
+            title: s.lowMicTitle,
+            body: s.lowMicWarning,
+            tone: KignitNoticeTone.warning,
+          ),
         ],
 
         // File Loading Spinner
@@ -667,12 +673,6 @@ class _DetectorScreenState extends State<DetectorScreen> {
         if (_status == DetectorStatus.cropping && _loadedAudio != null) ...[
           const SizedBox(height: 18),
           _buildCroppingCard(context, _loadedAudio!),
-        ],
-
-        // Pitch Distribution Card
-        if (totalNotes > 0) ...[
-          const SizedBox(height: 18),
-          _buildHistogramCard(context, totalNotes),
         ],
 
         // Results Section
@@ -800,69 +800,143 @@ class _DetectorScreenState extends State<DetectorScreen> {
     );
   }
 
-  Widget _buildLiveInputCard(BuildContext context) {
+  Widget _buildStringsCard(BuildContext context) {
     final c = context.kignit;
     final s = widget.strings;
-    final hasPitch = _liveFreq > 60 && _liveFreq < 1500;
-    final noteReading = hasPitch
-        ? freqToNote(_liveFreq, amharic: s.isAmharic)
+    final isRecording = _status == DetectorStatus.recording;
+    final match = _status == DetectorStatus.done && _matches.isNotEmpty
+        ? _matches.first
         : null;
+    final hasPitch = isRecording && _liveFreq > 0;
+    final reading =
+        hasPitch ? freqToNote(_liveFreq, amharic: s.isAmharic) : null;
+    final maxHist = math.max(1e-6, _histogram.reduce(math.max));
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      key: widget.ringKey,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
       decoration: BoxDecoration(
         color: c.card,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(26),
         border: Border.all(color: c.line, width: 1),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                s.liveInputLabel.toUpperCase(),
-                style: KignitTheme.mono(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: c.mute,
-                  letterSpacing: s.isAmharic ? 0.5 : 1.4,
-                ),
-              ),
-              Text(
-                noteReading != null
-                    ? '${noteReading.noteName}${noteReading.octave} · ${_liveFreq.toStringAsFixed(0)} Hz'
-                    : s.noClearPitch,
-                style: KignitTheme.mono(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: noteReading != null ? c.sage : c.mute,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: (_liveLevel * 4.0).clamp(0.0, 1.0),
-              minHeight: 8,
-              backgroundColor: c.track,
-              valueColor: AlwaysStoppedAnimation<Color>(c.acc),
-            ),
-          ),
-          if (_liveLevel < 0.01 && _elapsed > 2.0) ...[
-            const SizedBox(height: 12),
-            KignitNoticeBanner(
-              icon: Icons.mic_off_rounded,
-              title: s.lowMicTitle,
-              body: s.lowMicWarning,
-              tone: KignitNoticeTone.warning,
-            ),
+          if (isRecording || match != null) ...[
+            _buildToneStatus(context, reading, match),
+            const SizedBox(height: 16),
           ],
+          LyreStrings(
+            pitchNames: s.pitchNames,
+            levels: _toneCount > 0
+                ? [for (final v in _histogram) v / maxHist]
+                : null,
+            // Same tuning correction as the count, so the moving string and
+            // the filling string are always the same one.
+            livePitchClass: hasPitch ? _livePitch.lastPitchClass : null,
+            pluckCount: _toneCount,
+            scalePitchClasses: match == null
+                ? null
+                : scaleDegrees(match.kignit)
+                    .map((d) => (match.tonic + d) % 12)
+                    .toSet(),
+            tonic: match?.tonic,
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildToneStatus(
+    BuildContext context,
+    NoteReading? reading,
+    KignitMatch? match,
+  ) {
+    final c = context.kignit;
+    final s = widget.strings;
+    // A file is sampled at no more than ~450 points; live listening has no cap.
+    final goal = _loadedAudio != null ? 300 : 900;
+    final enough = _toneCount >= goal * 2 / 3;
+    final small = KignitTheme.mono(fontSize: 11.5, color: c.mute);
+
+    final headline = match != null
+        ? match.kignit.localizedName(s.isAmharic)
+        : (reading != null ? reading.noteName : s.listeningLabel);
+    final detail = match != null
+        ? s.onTonic(s.pitchNames[match.tonic])
+        : (reading != null
+            ? '${_liveFreq.toStringAsFixed(0)} Hz'
+            : s.noClearPitch);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 40,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.bottomLeft,
+                      child: Text(
+                        headline,
+                        style: KignitTheme.display(
+                          fontSize: reading != null ? 36 : 24,
+                          fontWeight: FontWeight.w800,
+                          color: reading != null ? c.sage : c.ink,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Text(detail, style: small),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox(
+                  height: 40,
+                  child: Text(
+                    '$_toneCount',
+                    style: KignitTheme.display(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w800,
+                      color: enough ? c.sage : c.ink,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+                Text(s.tonesHeardLabel, style: small),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: (_toneCount / goal).clamp(0.0, 1.0),
+            minHeight: 6,
+            backgroundColor: c.track,
+            valueColor: AlwaysStoppedAnimation<Color>(enough ? c.sage : c.acc),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          match != null
+              ? (enough ? s.goodSampleTip : s.fewTonesResultTip)
+              : (enough ? s.enoughTonesTip : s.keepListeningTip),
+          style: small,
+        ),
+      ],
     );
   }
 
@@ -1016,88 +1090,6 @@ class _DetectorScreenState extends State<DetectorScreen> {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistogramCard(BuildContext context, int totalNotes) {
-    final c = context.kignit;
-    final s = widget.strings;
-    final maxHist = math.max(1.0, _histogram.reduce(math.max));
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.line, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            s.pitchDistributionLabel(totalNotes).toUpperCase(),
-            style: KignitTheme.mono(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-              color: c.mute,
-              letterSpacing: s.isAmharic ? 0.5 : 1.4,
-            ),
-          ),
-          const SizedBox(height: 10),
-          ToneConfidenceBanner(
-            totalNotes: totalNotes,
-            title: s.toneProgressTitle(totalNotes),
-            subtitle: s.aimLongerTip,
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 120,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < 12; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              width: double.infinity,
-                              height: _histogram[i] > 0
-                                  ? math.max(3.0, (_histogram[i] / maxHist) * 96.0)
-                                  : 0.0,
-                              decoration: BoxDecoration(
-                                color: c.acc,
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(4),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          s.pitchNames[i],
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          style: KignitTheme.mono(
-                            fontSize: 9.5,
-                            color: c.mute,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
         ],
       ),
     );
