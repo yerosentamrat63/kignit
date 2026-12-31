@@ -71,7 +71,7 @@ const List<BegenaKignitMeta> kBegenaKignits = [
     intervals: [0, 4, 5, 7, 11],
     toneStyle: 1,
   ),
-  // Only songs extracted from audio use the two minor kignits.
+  // Books call these two ንዑስ.
   BegenaKignitMeta(
     id: 'tizitaMinor',
     nameEn: 'Tizita (Minor)',
@@ -88,6 +88,16 @@ const List<BegenaKignitMeta> kBegenaKignits = [
   ),
 ];
 
+/// For hymns whose book names no kignit. It has no notes: tuning to a guess
+/// would be worse than saying so.
+const BegenaKignitMeta kUnknownKignit = BegenaKignitMeta(
+  id: 'unknown',
+  nameEn: 'Kignit not known',
+  nameAm: 'ቅኝቱ አልታወቀም',
+  intervals: [],
+  toneStyle: 0,
+);
+
 /// Hymn-book string numbers from the lowest string to the highest.
 const List<int> kBegenaStringOrder = [2, 3, 1, 5, 4];
 
@@ -102,7 +112,7 @@ String normalizeKignitId(String raw) => switch (raw) {
     };
 
 BegenaKignitMeta kignitMetaOf(String id) =>
-    kBegenaKignitById[normalizeKignitId(id)] ?? kBegenaKignits.first;
+    kBegenaKignitById[normalizeKignitId(id)] ?? kUnknownKignit;
 
 class BegenaBookInfo {
   const BegenaBookInfo({
@@ -168,7 +178,10 @@ class BegenaSong {
   final List<int>? stringNotes;
 
   /// Notes to tune to: the recording's own, or the kignit's from C.
+  /// Empty when the kignit is not known.
   List<int> get tuningNotes => stringNotes ?? kignitMetaOf(kignit).intervals;
+
+  bool get canTune => tuningNotes.isNotEmpty;
 
   final String _searchKeyAm;
   final String _searchKeyAmCompact;
@@ -237,7 +250,7 @@ class BegenaSong {
       titleEn: json['titleEn'] as String? ?? '',
       zemari: json['zemari'] as String? ?? '',
       zemariEn: json['zemariEn'] as String? ?? '',
-      kignit: json['kignit'] as String? ?? 'selamta',
+      kignit: json['kignit'] as String? ?? kUnknownKignit.id,
       level: ((json['level'] as num?) ?? 1).toInt().clamp(1, 3),
       book: json['book'] as String? ?? '',
       page: ((json['page'] as num?) ?? 1).toInt(),
@@ -310,13 +323,18 @@ class SetlistKignitGroup {
     required this.kignit,
     required this.songs,
     required this.startIndex,
-    required this.isFirstGroup,
+    required this.previousKignit,
   });
 
   final String kignit;
   final List<BegenaSong> songs;
   final int startIndex;
-  final bool isFirstGroup;
+
+  /// What the begena is tuned to before this group; null if nothing yet.
+  final String? previousKignit;
+
+  bool get canTune => songs.first.canTune;
+  bool get needsRetune => previousKignit != null && previousKignit != kignit;
 }
 
 String _foldPhoneticEn(String input) {
@@ -400,7 +418,9 @@ class LibraryStore extends ChangeNotifier {
   /// Kignit IDs that exist in the loaded catalog, ordered canonically.
   List<BegenaKignitMeta> get availableKignits {
     final present = {for (final s in _songs) s.kignit};
-    return kBegenaKignits.where((k) => present.contains(k.id)).toList();
+    return [...kBegenaKignits, kUnknownKignit]
+        .where((k) => present.contains(k.id))
+        .toList();
   }
 
   /// Singers ordered by hymn count descending.
@@ -656,7 +676,8 @@ class LibraryStore extends ChangeNotifier {
   }
 
   int setlistRetuneCount(BegenaSetlist setlist) {
-    final songs = songsForSetlist(setlist);
+    // A hymn with no known kignit cannot be counted as a retune.
+    final songs = [for (final s in songsForSetlist(setlist)) if (s.canTune) s];
     if (songs.length <= 1) return 0;
     var retunes = 0;
     for (var i = 1; i < songs.length; i++) {
@@ -681,6 +702,7 @@ class LibraryStore extends ChangeNotifier {
     var curKignit = songs.first.kignit;
     var curList = <BegenaSong>[songs.first];
     var startIdx = 0;
+    String? tunedTo;
     for (var i = 1; i < songs.length; i++) {
       if (songs[i].kignit == curKignit) {
         curList.add(songs[i]);
@@ -689,8 +711,9 @@ class LibraryStore extends ChangeNotifier {
           kignit: curKignit,
           songs: curList,
           startIndex: startIdx,
-          isFirstGroup: groups.isEmpty,
+          previousKignit: tunedTo,
         ));
+        if (curList.first.canTune) tunedTo = curKignit;
         curKignit = songs[i].kignit;
         curList = <BegenaSong>[songs[i]];
         startIdx = i;
@@ -700,7 +723,7 @@ class LibraryStore extends ChangeNotifier {
       kignit: curKignit,
       songs: curList,
       startIndex: startIdx,
-      isFirstGroup: groups.isEmpty,
+      previousKignit: tunedTo,
     ));
     return groups;
   }

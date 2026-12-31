@@ -140,12 +140,42 @@ void main() {
     expect(store.groupSetlistByKignit(store.setlists.first).length, 2);
   });
 
+  test('hymns whose book names no kignit are not given one', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = LibraryStore();
+    await store.load();
+    // No book names these: ሰቀሉህ (h58) and ነፍሴ ሆይ (h209).
+    for (final id in ['h58', 'h209']) {
+      expect(store.songById(id)!.kignit, 'unknown', reason: id);
+      expect(store.songById(id)!.canTune, isFalse, reason: id);
+    }
+    // Empty in Book 1, but Bete Enzira names them for the same singer.
+    expect(store.songById('h28')!.kignit, 'selamta');
+    expect(store.songById('h37')!.kignit, 'tizita');
+    expect(store.songById('h147')!.kignit, 'tizitaMinor'); // ንዑስ ዋኔን
+    expect(store.songById('h156')!.kignit, 'batiMinor'); // ንዑስ ባቲ
+    expect(store.availableKignits.last, kUnknownKignit);
+
+    // Unknown between two Selamta hymns: tuned once, never retuned.
+    final list = await store.createSetlist('Mixed', initialSongId: 'h58');
+    for (final id in ['h1', 'h209', 'h2', 'h12']) {
+      await store.toggleSongInSetlist(list.id, id);
+    }
+    final setlist = store.setlists.first;
+    expect(store.setlistRetuneCount(setlist), 1);
+    final groups = store.groupSetlistByKignit(setlist);
+    expect(groups.map((g) => g.canTune), [false, true, false, true, true]);
+    expect(groups.map((g) => g.previousKignit),
+        [null, null, 'selamta', 'selamta', 'selamta']);
+    expect(groups.map((g) => g.needsRetune).skip(3), [false, true]);
+  });
+
   test('bundled hymns carry the kignit printed in their own book header',
       () async {
     SharedPreferences.setMockInitialValues({});
     final store = LibraryStore();
     await store.load();
-    expect(store.allSongs, hasLength(532));
+    expect(store.allSongs, hasLength(531));
 
     // These headers once ended up in the lyrics, leaving the default Selamta.
     const tizita = [

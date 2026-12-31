@@ -338,6 +338,13 @@ class AppStrings {
   String get noStringTabNote => isAmharic
       ? 'የክር ቁጥር አልተመዘገበም — ግጥሙን እና ቅኝቱን ይጠቀሙ።'
       : 'String numbers not included in this book edition — follow the kignit above.';
+  String get noStringTabShort => isAmharic
+      ? 'የክር ቁጥር አልተመዘገበም።'
+      : 'String numbers not included in this book edition.';
+  String get kignitUnknownNote => isAmharic
+      ? 'መጽሐፉ የዚህን መዝሙር ቅኝት አልጠቀሰም፤ ስለዚህ የሚቃኙባቸው ኖታዎች የሉም።'
+      : "The book doesn't name this hymn's kignit, so there are no notes to tune to.";
+  String get keepTuningLabel => isAmharic ? 'ቅኝቱ እንዳለ ይቆይ' : 'Keep the same tuning';
   String pageShort(int page) => isAmharic ? 'ገጽ $page' : 'p. $page';
 
   // Add to Setlist Sheet

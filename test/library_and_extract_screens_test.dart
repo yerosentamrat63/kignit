@@ -9,6 +9,8 @@ import 'package:kignit/core/history_store.dart';
 import 'package:kignit/core/settings_store.dart';
 import 'package:kignit/l10n/app_strings.dart';
 import 'package:kignit/main.dart';
+import 'package:kignit/screens/setlists_screen.dart';
+import 'package:kignit/screens/song_detail_screen.dart';
 import 'package:kignit/screens/string_extract_screen.dart';
 import 'package:kignit/screens/tuner_screen.dart';
 import 'package:kignit/services/audio_input_service.dart';
@@ -263,6 +265,58 @@ void main() {
         for (var i = 0; i < 5; i++) ...['${kBegenaStringOrder[i]}', notes[i]],
       ]);
     }
+  });
+
+  testWidgets('a hymn with no known kignit offers no tuning', (tester) async {
+    usePhoneSize(tester, height: 2400);
+    SharedPreferences.setMockInitialValues({});
+    // Real files only load outside the test's fake clock.
+    final store = LibraryStore();
+    await tester.runAsync(store.load);
+    final list = await store.createSetlist('Mixed', initialSongId: 'h58');
+    await store.toggleSongInSetlist(list.id, 'h209');
+    final s = AppStrings.of(false);
+
+    Future<void> show(Widget screen) async {
+      await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        theme: KignitTheme.buildTheme(KignitColors.light),
+        home: screen,
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    Widget detail(String id) => SongDetailScreen(
+          songId: id,
+          libraryStore: store,
+          strings: s,
+          onTuneForSong: (_) {},
+        );
+
+    await show(detail('h58'));
+    expect(find.text('Kignit not known'), findsOneWidget);
+    expect(find.text(s.kignitUnknownNote), findsOneWidget);
+    expect(find.text(s.tuneForSongBtn), findsNothing);
+
+    await show(detail('h1'));
+    expect(find.text(s.tuneForSongBtn), findsOneWidget);
+    expect(find.textContaining('C D F G A'), findsOneWidget);
+
+    Widget setlist() => SetlistDetailScreen(
+          setlistId: list.id,
+          libraryStore: store,
+          strings: s,
+          onTuneForSong: (_) {},
+        );
+    await show(setlist());
+    expect(find.text(s.startPracticeBtn), findsNothing);
+    expect(find.text(s.tuneShortBtn), findsNothing);
+
+    await store.toggleSongInSetlist(list.id, 'h1');
+    await show(setlist());
+    expect(find.text(s.startPracticeBtn), findsOneWidget);
+    expect(find.text(s.tuneFirstLabel), findsOneWidget);
+    expect(find.text(s.tuneShortBtn), findsOneWidget);
   });
 
   testWidgets('extractor shows, copies, renumbers and saves the numbers',

@@ -183,14 +183,14 @@ def transliterate(text: str) -> str:
 # Normalization helpers: Kignit, Zemari, Strings detection, Dedupe keys
 # ---------------------------------------------------------------------------
 def map_kignit(raw: str) -> str:
+    """The kignit named in `raw`, or "unknown". Never guess one."""
     s = raw.strip().lower()
-    if not s:
-        return "selamta"
     # Tizita & Wanen are the same Begena kignit; Anchihoye & Sile Chernetih are the same.
     if "ሰላምታ" in s or "ሠላምታ" in s or "selamta" in s:
         return "selamta"
+    minor = "ንዑስ" in s
     if "ትዝታ" in s or "ትዜታ" in s or "ዋኔን" in s or "tizita" in s or "wanen" in s:
-        return "tizita"
+        return "tizitaMinor" if minor else "tizita"
     if (
         "አንቺሆዬ" in s
         or "አንቺ ሆዬ" in s
@@ -204,8 +204,8 @@ def map_kignit(raw: str) -> str:
     if "አምባሰል" in s or "ambassel" in s:
         return "ambassel"
     if "ባቲ" in s or "bati" in s:
-        return "bati"
-    return "selamta"
+        return "batiMinor" if minor else "bati"
+    return "unknown"
 
 
 ZEMARI_ALIASES = [
@@ -217,6 +217,7 @@ ZEMARI_ALIASES = [
     ("ይልማኃይሉ", "ሊቀ መዘምራን ይልማ ኃይሉ"),
     ("ይልማ ኃይለ", "ሊቀ መዘምራን ይልማ ኃይሉ"),
     ("ኪነጥበብ", "ሊቀ መዘምራን ኪነጥበብ ወ/ቂርቆስ"),
+    ("ኪ/ጥበብ", "ሊቀ መዘምራን ኪነጥበብ ወ/ቂርቆስ"),
     ("ዘርፉ ደምሴ", "ዘማሪ ዘርፉ ደምሴ"),
     ("አቤል ተስፋዬ", "ዘማሪ አቤል ተስፋዬ"),
     ("አቤል", "ዘማሪ አቤል ተስፋዬ"),
@@ -358,8 +359,7 @@ def filter_meta_lines(lines):
 def parse_book1(path: str):
     doc = fitz.open(path)
     # 1. Parse TOC on pages 0..3
-    toc_entries = []  # (title, zemari, kignit, book_page)
-    cur_kignit = "selamta"
+    toc_entries = []  # (title, zemari, book_page)
     cur_zemari = ""
     pending_line = ""
     for pno in range(4):
@@ -371,7 +371,7 @@ def parse_book1(path: str):
             if not m:
                 # Track multi-line or standalone section headers
                 if "ቅኝት" in line:
-                    cur_kignit = map_kignit(line)
+                    pass
                 elif "ዘማሪ" in line and not re.search(r"\.{3,}", line):
                     cur_zemari = normalize_zemari(line)
                 else:
@@ -380,8 +380,9 @@ def parse_book1(path: str):
             label = (pending_line + " " + m.group(1)).strip() if pending_line else m.group(1).strip()
             pending_line = ""
             page = int(m.group(2))
+            # The first sections are kignits, the later ones singers, so a
+            # section's kignit must not carry on. Each hymn has its own label.
             if "ቅኝት" in label:
-                cur_kignit = map_kignit(label)
                 continue
             if re.match(r"^(ዘማሪ|ዘማሪት|ሊቀ)\s+", label) and "(" not in label and "/" not in label:
                 cur_zemari = normalize_zemari(label)
@@ -398,8 +399,8 @@ def parse_book1(path: str):
                 title = title[:pm.start()].strip()
             toc_entries.append({
                 "title": title,
+                "heading": re.sub(r"\s", "", label),
                 "zemari": zem,
-                "kignit": cur_kignit,
                 "book_page": page,
             })
 
@@ -420,8 +421,19 @@ def parse_book1(path: str):
     for entry in toc_entries:
         tkey = norm_key(entry["title"])
         bpage = entry["book_page"]
-        found_idx = None
+        # The whole heading first: a title alone also matches lyric lines.
+        found_idx = next(
+            (
+                i
+                for i in range(cursor, len(page_lines))
+                if abs(page_lines[i][0] - bpage) <= 1
+                and re.sub(r"\s", "", page_lines[i][1]) == entry["heading"]
+            ),
+            None,
+        )
         for i in range(cursor, len(page_lines)):
+            if found_idx is not None:
+                break
             lp, lt = page_lines[i]
             if lp < bpage - 1:
                 continue
@@ -447,16 +459,14 @@ def parse_book1(path: str):
     for k, (start_i, entry) in enumerate(hits):
         end_i = hits[k + 1][0] if k + 1 < len(hits) else len(page_lines)
         block = [page_lines[j][1] for j in range(start_i + 1, end_i)]
-        kignit = entry["kignit"]
+        kignit = "unknown"
         strings = []
         lyrics = []
         for ln in filter_meta_lines(block):
-            if ln.startswith("ቅኝት") or "ቅኝት -" in ln or "ቅኝት-" in ln:
-                mk = re.split(r"ቅኝት\s*[-–—:]?\s*", ln, maxsplit=1)[-1]
-                if mk.strip():
-                    kignit = map_kignit(mk)
+            if "ቅኝት" in ln and not strings and not lyrics:
+                kignit = map_kignit(ln)  # often printed with nothing after it
                 continue
-            if re.match(r"^(ዘማሪ|ዘማሪት|አዘጋጅ|ማኅበረ)\b", ln) and len(ln) < 40 and not strings and not lyrics:
+            if re.match(r"^(ዘማሪ|ዘማሪት|ሊቀ መዘምራን|አዘጋጅ|ማኅበረ)\b", ln) and len(ln) < 40 and not strings and not lyrics:
                 continue
             if re.fullmatch(r"\S+(\s*/\s*\S+)?\s*ቅኝት", ln):
                 continue  # heading of the next section
@@ -685,7 +695,7 @@ def parse_numbered_book(path: str, book_id: str, body_start_idx: int, fix_fn=Non
             cur = {
                 "title": title,
                 "zemari": "",
-                "kignit": map_kignit(title_kignit.group(1)) if title_kignit else "selamta",
+                "kignit": map_kignit(title_kignit.group(1)) if title_kignit else "unknown",
                 "book": book_id,
                 "page": bp,
                 "strings": [],
@@ -727,6 +737,50 @@ def parse_numbered_book(path: str, book_id: str, body_start_idx: int, fix_fn=Non
 
     flush()
     return songs
+
+
+# ---------------------------------------------------------------------------
+# Kignits a book leaves out
+# ---------------------------------------------------------------------------
+def borrow_kignits(songs, sources):
+    """Fill unknown kignits from the same singer's same hymn in another book.
+
+    The same title wins; titles can differ between books, so mostly equal words
+    also count. If the matches disagree, the kignit stays unknown.
+    Returns {song id: matching source song}.
+    """
+    def pieces(song):
+        text = norm_key("".join(song["lyrics"]))
+        return {text[i : i + 4] for i in range(len(text) - 3)}
+
+    def title_key(song):
+        return norm_key(re.sub(r"\s*ቁ\s*[፩-፼0-9]+\s*$", "", song["title"]))
+
+    known = [
+        (s, title_key(s), norm_key(s["zemari"]), pieces(s))
+        for s in sources
+        if s["kignit"] != "unknown" and s["zemari"]
+    ]
+    filled = {}
+    for song in songs:
+        if song["kignit"] != "unknown" or not song["zemari"]:
+            continue
+        title, singer, own = title_key(song), norm_key(song["zemari"]), pieces(song)
+        same_title, same_words = [], []
+        for other, otitle, osinger, theirs in known:
+            if other["book"] == song["book"] or osinger != singer:
+                continue
+            if otitle == title:
+                same_title.append(other)
+            elif len(own & theirs) >= 0.48 * max(1, len(own | theirs)):
+                same_words.append(other)
+        matches = same_title or same_words
+        if len({m["kignit"] for m in matches}) == 1:
+            filled[song["id"]] = matches[0]
+    for song in songs:
+        if song["id"] in filled:
+            song["kignit"] = filled[song["id"]]["kignit"]
+    return filled
 
 
 # ---------------------------------------------------------------------------
@@ -790,12 +844,16 @@ def main():
                 # Preserve Zemari/kignit if the winning one lacks zemari
                 if not s["zemari"] and existing["zemari"]:
                     s["zemari"] = existing["zemari"]
+                if s["kignit"] == "unknown":
+                    s["kignit"] = existing["kignit"]
                 deduped[match_idx] = s
                 seen[(tk, norm_key(s["zemari"]))] = match_idx
             else:
                 if not existing["zemari"] and s["zemari"]:
                     existing["zemari"] = s["zemari"]
                     seen[(tk, norm_key(existing["zemari"]))] = match_idx
+                if existing["kignit"] == "unknown":
+                    existing["kignit"] = s["kignit"]
 
     # Finalize fields
     final_songs = []
@@ -814,6 +872,8 @@ def main():
             "strings": s["strings"],
             "lyrics": s["lyrics"],
         })
+
+    borrow_kignits(final_songs, all_raw)
 
     # Sort canonically by title (Amharic order)
     final_songs.sort(key=lambda x: x["title"])

@@ -432,7 +432,7 @@ class _TunerScreenState extends State<TunerScreen>
             ],
           ),
         ),
-        if (songKignitMeta != null) ...[
+        if (song != null && songKignitMeta != null && song.canTune) ...[
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(16),
@@ -475,7 +475,7 @@ class _TunerScreenState extends State<TunerScreen>
                           padding: EdgeInsets.only(right: i < 4 ? 6 : 0),
                           child: _BegenaStringTile(
                             stringNumber: kBegenaStringOrder[i],
-                            noteName: names[song!.tuningNotes[i]],
+                            noteName: names[song.tuningNotes[i]],
                             isSelected: _selectedStringIdx == i,
                             isDetectedMatch: _active &&
                                 _pitchClass == song.tuningNotes[i],

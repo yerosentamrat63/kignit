@@ -168,49 +168,59 @@ class SongDetailScreen extends StatelessWidget {
                   const SizedBox(height: 18),
 
                   // Tune CTA
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        AnalyticsService.instance.logTuneForSong(
-                          songId: song.id,
-                          kignit: song.kignit,
-                        );
-                        Navigator.of(context).pop();
-                        onTuneForSong(song);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: c.acc,
-                        foregroundColor: c.onAcc,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(27),
+                  if (song.canTune) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          AnalyticsService.instance.logTuneForSong(
+                            songId: song.id,
+                            kignit: song.kignit,
+                          );
+                          Navigator.of(context).pop();
+                          onTuneForSong(song);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: c.acc,
+                          foregroundColor: c.onAcc,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(27),
+                          ),
                         ),
-                      ),
-                      icon: const Icon(Icons.tune_rounded, size: 19),
-                      label: Text(
-                        s.tuneForSongBtn,
-                        style: KignitTheme.display(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: c.onAcc,
+                        icon: const Icon(Icons.tune_rounded, size: 19),
+                        label: Text(
+                          s.tuneForSongBtn,
+                          style: KignitTheme.display(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: c.onAcc,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: Text(
-                      '${s.filterKignitHeading} · ${meta.label(s.isAmharic)} · $noteNames',
-                      style: KignitTheme.mono(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        '${s.filterKignitHeading} · ${meta.label(s.isAmharic)} · $noteNames',
+                        style: KignitTheme.mono(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: c.mute,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ] else
+                    Text(
+                      s.kignitUnknownNote,
+                      style: KignitTheme.display(
+                        fontSize: 13.5,
                         color: c.mute,
-                        letterSpacing: 0.5,
+                        height: 1.45,
                       ),
                     ),
-                  ),
 
                   const SizedBox(height: 18),
 
@@ -294,7 +304,9 @@ class SongDetailScreen extends StatelessWidget {
                           )
                         else
                           Text(
-                            s.noStringTabNote,
+                            song.canTune
+                                ? s.noStringTabNote
+                                : s.noStringTabShort,
                             style: KignitTheme.display(
                               fontSize: 13.5,
                               color: c.mute,

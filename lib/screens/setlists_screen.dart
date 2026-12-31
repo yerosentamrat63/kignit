@@ -614,14 +614,14 @@ class SetlistDetailScreen extends StatelessWidget {
                       letterSpacing: 0.4,
                     ),
                   ),
-                  if (songs.isNotEmpty) ...[
+                  if (songs.any((song) => song.canTune)) ...[
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
                       height: 52,
                       child: ElevatedButton.icon(
                         onPressed: () {
-                          final first = songs.first;
+                          final first = songs.firstWhere((s) => s.canTune);
                           AnalyticsService.instance.logTuneForSong(
                             songId: first.id,
                             kignit: first.kignit,
@@ -669,9 +669,13 @@ class SetlistDetailScreen extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                g.isFirstGroup
-                                    ? s.tuneFirstLabel
-                                    : s.retuneHereLabel,
+                                !g.canTune
+                                    ? ''
+                                    : g.previousKignit == null
+                                        ? s.tuneFirstLabel
+                                        : g.needsRetune
+                                            ? s.retuneHereLabel
+                                            : s.keepTuningLabel,
                                 style: KignitTheme.mono(
                                   fontSize: 10.5,
                                   color: c.mute,
@@ -679,39 +683,40 @@ class SetlistDetailScreen extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                final target = g.songs.first;
-                                AnalyticsService.instance.logTuneForSong(
-                                  songId: target.id,
-                                  kignit: target.kignit,
-                                );
-                                Navigator.of(context).pop();
-                                onTuneForSong(target);
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: c.ink,
-                                backgroundColor: c.card,
-                                side: BorderSide(color: c.line),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
+                            if (g.canTune)
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  final target = g.songs.first;
+                                  AnalyticsService.instance.logTuneForSong(
+                                    songId: target.id,
+                                    kignit: target.kignit,
+                                  );
+                                  Navigator.of(context).pop();
+                                  onTuneForSong(target);
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: c.ink,
+                                  backgroundColor: c.card,
+                                  side: BorderSide(color: c.line),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: const Size(0, 32),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
                                 ),
-                                minimumSize: const Size(0, 32),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
+                                icon: const Icon(Icons.tune_rounded, size: 14),
+                                label: Text(
+                                  s.tuneShortBtn,
+                                  style: KignitTheme.mono(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.ink,
+                                  ),
                                 ),
                               ),
-                              icon: const Icon(Icons.tune_rounded, size: 14),
-                              label: Text(
-                                s.tuneShortBtn,
-                                style: KignitTheme.mono(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.ink,
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),
