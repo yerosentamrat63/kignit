@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kignit/core/ear_training.dart';
+import 'package:kignit/core/kirar_sampler.dart';
 import 'package:kignit/core/pitch.dart';
 import 'package:kignit/core/pluck_synth.dart';
 import 'package:kignit/l10n/app_strings.dart';
@@ -35,30 +36,49 @@ Float64List _window(Int16List pcm, double atSeconds, [int length = 4096]) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('plucked string sound', () {
-    test('every note used in lessons is in tune', () {
-      for (var midi = 55; midi <= 100; midi++) {
-        final pcm = renderPlucks([PluckedNote(midi.toDouble(), 0)]);
-        final hz = yinDetect(_window(pcm, 0.25), kSynthSampleRate,
-                minFreq: 100, maxFreq: 3000)!
-            .freq;
-        final cents =
-            1200 * math.log(hz / midiToHz(midi.toDouble())) / math.ln2;
-        expect(cents.abs(), lessThan(8), reason: 'midi $midi heard as $hz Hz');
+  group('kirar sound', () {
+    late List<KirarSample> kirar;
+    setUpAll(() async => kirar = await loadKirarSamples());
 
-        // Still ringing after a third of a second, even at the top.
-        double level(double at) =>
-            _window(pcm, at, 1024).map((v) => v.abs()).reduce(math.max);
-        expect(level(0.33) / level(0.02), greaterThan(0.12),
-            reason: 'midi $midi fades too fast');
+    test('every note used in lessons is in tune at every pitch', () {
+      final used = <int>{};
+      for (final lesson in earLessons) {
+        for (var seed = 0; seed < 40; seed++) {
+          for (final q in buildQuestions(lesson, math.Random(seed))) {
+            for (var o = 0; o < lesson.optionCount; o++) {
+              used.addAll(q.notesFor(lesson, o).map((n) => n.midi.round()));
+            }
+          }
+        }
+      }
+      for (final pitch in TonePitch.values) {
+        for (final note in used) {
+          final midi = note + pitch.semitones;
+          final pcm = renderKirar([PluckedNote(midi.toDouble(), 0)], kirar);
+          final hz = yinDetect(_window(pcm, 0.12), kSynthSampleRate,
+                  minFreq: 70, maxFreq: 2000)!
+              .freq;
+          final cents =
+              1200 * math.log(hz / midiToHz(midi.toDouble())) / math.ln2;
+          expect(cents.abs(), lessThan(12), reason: 'midi $midi is $hz Hz');
+
+          double level(double at) =>
+              _window(pcm, at, 1024).map((v) => v.abs()).reduce(math.max);
+          expect(level(0.25) / level(0.02), greaterThan(0.12),
+              reason: 'midi $midi fades too fast');
+        }
       }
     });
 
     test('stays within range and ends silently', () {
-      final pcm = renderPlucks(playSteps(kignits.first, kScaleUpDown, 60));
-      final peak = pcm.map((v) => v.abs()).reduce(math.max);
-      expect(peak, inInclusiveRange(20000, 32767));
-      expect(pcm.last.abs(), lessThan(50));
+      for (final pitch in TonePitch.values) {
+        final pcm = renderKirar(
+            playSteps(kignits.first, kScaleUpDown, 60 + pitch.semitones),
+            kirar);
+        final peak = pcm.map((v) => v.abs()).reduce(math.max);
+        expect(peak, inInclusiveRange(20000, 32767));
+        expect(pcm.last.abs(), lessThan(50));
+      }
     });
   });
 
@@ -105,19 +125,19 @@ void main() {
     });
   });
 
-  test('pitch moves by whole octaves, defaults to medium, and is remembered',
+  test('pitch moves by whole octaves, defaults to high, and is remembered',
       () async {
     SharedPreferences.setMockInitialValues({});
     final store = EarProgressStore();
     await store.load();
-    expect(store.pitch, TonePitch.medium);
-    await store.setPitch(TonePitch.high);
+    expect(store.pitch, TonePitch.high);
+    await store.setPitch(TonePitch.low);
     final moved = store.atChosenPitch(const [PluckedNote(64, 1.5)]).single;
-    expect(moved.midi, 88);
+    expect(moved.midi, 52);
     expect(moved.startSeconds, 1.5);
     final reopened = EarProgressStore();
     await reopened.load();
-    expect(reopened.pitch, TonePitch.high);
+    expect(reopened.pitch, TonePitch.low);
   });
 
   group('quiz', () {
@@ -177,11 +197,11 @@ void main() {
         (tester) async {
       await open(tester, earLessons.first);
       expect(player.played.last.first.midi, 72);
-      await tester.scrollUntilVisible(find.text('High'), 100);
-      await tester.tap(find.text('High'));
+      await tester.scrollUntilVisible(find.text('Medium'), 100);
+      await tester.tap(find.text('Medium'));
       await tester.pump();
       expect(player.played, hasLength(2));
-      expect(player.played.last.first.midi, 84);
+      expect(player.played.last.first.midi, 60);
       expect(find.textContaining('Correct!'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });

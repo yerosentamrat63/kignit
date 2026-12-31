@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../core/kirar_sampler.dart';
 import '../core/pluck_synth.dart';
 
 abstract class TonePlayer {
@@ -9,12 +10,22 @@ abstract class TonePlayer {
   Future<void> stop();
 }
 
+Future<List<KirarSample>> loadKirarSamples() async => [
+      for (final e in kirarSampleFiles.entries)
+        KirarSample(
+          e.value,
+          wavSamples(await rootBundle.load('assets/audio/kirar/${e.key}.wav')),
+        ),
+    ];
+
 class PlatformTonePlayer implements TonePlayer {
   static const _channel = MethodChannel('com.kignit.app/tone_player');
 
+  List<KirarSample>? _samples;
+
   @override
   Future<bool> play(List<PluckedNote> notes) async {
-    final pcm = renderPlucks(notes);
+    final pcm = renderKirar(notes, _samples ??= await loadKirarSamples());
     final audible = await _channel.invokeMethod<bool>('play', {
       'pcm': pcm.buffer.asUint8List(),
       'sampleRate': kSynthSampleRate,

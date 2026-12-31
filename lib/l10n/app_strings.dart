@@ -493,6 +493,10 @@ class AppStrings {
         TonePitch.high => isAmharic ? 'ከፍተኛ' : 'High',
       };
 
+  String get earSoundCredit => isAmharic
+      ? 'የክራር ድምፅ፦ ሚኪያስ ይርጋለም (YouTube)፣ CC BY 4.0፣ ተቆርጦ ተስተካክሏል'
+      : 'Kirar sound: Mikiyas Yirgalem (YouTube), CC BY 4.0, cut and adjusted';
+
   String get earPlayScale => isAmharic ? 'ቅኝቱን አጫውት' : 'Play scale';
   String get earPlayPhrase => isAmharic ? 'ዜማ አጫውት' : 'Play melody';
   String get earTapTones =>

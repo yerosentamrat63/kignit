@@ -129,6 +129,11 @@ class EarTrainingScreen extends StatelessWidget {
           lessons(LessonKind.tone),
           section(s.earKignitSection, s.earKignitSectionBody),
           lessons(LessonKind.kignit),
+          const SizedBox(height: 20),
+          Text(
+            s.earSoundCredit,
+            style: KignitTheme.mono(fontSize: 11, color: context.kignit.mute),
+          ),
         ],
       ),
     );

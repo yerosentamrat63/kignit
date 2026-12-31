@@ -138,10 +138,11 @@ List<EarQuestion> buildQuestions(EarLesson lesson, math.Random rng) {
 }
 
 /// How high the played tones are. Whole octaves only, so C is still C.
+/// Low and medium sit around a kirar's own strings; high is an octave above.
 enum TonePitch {
-  low(0),
-  medium(12),
-  high(24);
+  low(-12),
+  medium(0),
+  high(12);
 
   const TonePitch(this.semitones);
   final int semitones;
@@ -150,10 +151,10 @@ enum TonePitch {
 /// Best score per lesson and the chosen pitch, kept on the phone.
 class EarProgressStore extends ChangeNotifier {
   static const _key = 'kignit-ear-best';
-  static const _pitchKey = 'kignit-ear-pitch';
+  static const _pitchKey = 'kignit-ear-octave';
 
   Map<String, int> _best = {};
-  TonePitch _pitch = TonePitch.medium;
+  TonePitch _pitch = TonePitch.high;
 
   TonePitch get pitch => _pitch;
 
@@ -178,7 +179,7 @@ class EarProgressStore extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       _pitch = TonePitch.values.asNameMap()[prefs.getString(_pitchKey)] ??
-          TonePitch.medium;
+          TonePitch.high;
       final raw = prefs.getString(_key);
       if (raw != null) _best = Map<String, int>.from(jsonDecode(raw) as Map);
     } catch (_) {

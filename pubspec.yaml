@@ -59,6 +59,7 @@ flutter:
 
   assets:
     - assets/data/begena_hymns.json
+    - assets/audio/kirar/
 
   fonts:
     - family: BricolageGrotesque
