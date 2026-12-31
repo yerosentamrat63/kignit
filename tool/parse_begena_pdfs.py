@@ -458,6 +458,8 @@ def parse_book1(path: str):
                 continue
             if re.match(r"^(ዘማሪ|ዘማሪት|አዘጋጅ|ማኅበረ)\b", ln) and len(ln) < 40 and not strings and not lyrics:
                 continue
+            if re.fullmatch(r"\S+(\s*/\s*\S+)?\s*ቅኝት", ln):
+                continue  # heading of the next section
             if is_string_line(ln):
                 strings.append(parse_string_tokens(ln))
             else:
@@ -584,6 +586,42 @@ def parse_book2(path: str):
     return songs
 
 
+KIGNIT_LABEL = re.compile(r"ቅኝት\s*[-–—:]\s*(.*)$")
+KIGNIT_NAME_ONLY = re.compile(
+    r"^[\s()/\-–—]*(ሰላምታ|ሠላምታ|ትዝታ|ትዜታ|ዋኔን|አንቺ\s*ሆዬ|(ስለ\s*)?ቸርነት|አምባሰል|ባቲ)[\s()/\-–—]*$"
+)
+# Words the numbered books print after the title: occasion, not title.
+TITLE_OCCASION = re.compile(r"\s*[-–—]?\s*(መዝሙር(\s+ዘ\S+)?|መዝሙረ\s*ንስሐ.*|በእንተ(\s+\S+.*)?|ዘዘወትር.*)$")
+
+
+def strip_title_occasion(title: str) -> str:
+    while True:
+        short = TITLE_OCCASION.sub("", title).strip()
+        if not short or short == title:
+            return title
+        title = short
+
+
+def header_end(lines, start: int) -> int:
+    """Index after the header that begins at `start`.
+
+    A long title can spill onto one or two more lines before the
+    "(singer) ቅኝት - ..." line, so look a little ahead for that line.
+    """
+    for i in range(start, min(start + 4, len(lines))):
+        if re.match(r"^\d{1,3}\.\s", lines[i]) or is_string_line(lines[i]):
+            break
+        if KIGNIT_LABEL.search(lines[i]):
+            end = i + 1
+            # The kignit's name can itself be pushed to the next line.
+            if not KIGNIT_LABEL.search(lines[i]).group(1).strip() and end < len(lines):
+                end += 1
+            return end
+    if start < len(lines) and KIGNIT_NAME_ONLY.match(lines[start]):
+        return start + 1
+    return start
+
+
 # ---------------------------------------------------------------------------
 # PARSER 3 & 4: Numbered body books (ቁጥር 3 and ከቁጥሮቻቸው PDF 4)
 # ---------------------------------------------------------------------------
@@ -616,6 +654,7 @@ def parse_numbered_book(path: str, book_id: str, body_start_idx: int, fix_fn=Non
     songs = []
     cur = None
     in_meta = False
+    header_until = 0
 
     def flush():
         nonlocal cur
@@ -623,7 +662,8 @@ def parse_numbered_book(path: str, book_id: str, body_start_idx: int, fix_fn=Non
             songs.append(cur)
         cur = None
 
-    for bp, ln in merged:
+    texts = [ln for _, ln in merged]
+    for at, (bp, ln) in enumerate(merged):
         # Category divider like ፩. መዝሙርዘዘወትር
         if re.match(r"^[፩-፼]+\.\s*.*መዝሙር", ln):
             continue
@@ -631,17 +671,21 @@ def parse_numbered_book(path: str, book_id: str, body_start_idx: int, fix_fn=Non
         if hm and len(hm.group(2)) < 75 and not is_string_line(hm.group(2)):
             flush()
             title = hm.group(2).strip()
+            header_until = header_end(texts, at + 1)
+            title_kignit = KIGNIT_LABEL.search(title)
+            if title_kignit:
+                title = title[: title_kignit.start()].strip(" (/-–—")
             if book_id == "kignitBook":
                 title = re.sub(
                     r"\s*[-–—]?\s*(መዝሙር\s*በእንተ.*|መዝሙረ\s*ንስሐ.*|በእንተ\s+\S+.*|ዘዘወትር.*)$",
                     "",
                     title,
                 ).strip()
-            # Clean trailing meta in title if any
+                title = strip_title_occasion(title)
             cur = {
                 "title": title,
                 "zemari": "",
-                "kignit": "selamta",
+                "kignit": map_kignit(title_kignit.group(1)) if title_kignit else "selamta",
                 "book": book_id,
                 "page": bp,
                 "strings": [],
@@ -654,6 +698,10 @@ def parse_numbered_book(path: str, book_id: str, body_start_idx: int, fix_fn=Non
 
         # Parse meta line right below header: e.g. "(ዘማሪ ...) ቅኝት - ትዝታ"
         if in_meta:
+            if at < header_until and "ቅኝት" not in ln:
+                if KIGNIT_NAME_ONLY.match(ln):
+                    cur["kignit"] = map_kignit(ln)
+                continue
             if "ቅኝት" in ln or (ln.startswith("(") and ")" in ln) or (ln.startswith("/") and "/" in ln):
                 pm = re.search(r"\(([^)]+)\)|/([^/]+)/", ln)
                 if pm:

@@ -140,6 +140,30 @@ void main() {
     expect(store.groupSetlistByKignit(store.setlists.first).length, 2);
   });
 
+  test('bundled hymns carry the kignit printed in their own book header',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = LibraryStore();
+    await store.load();
+    expect(store.allSongs, hasLength(532));
+
+    // These headers once ended up in the lyrics, leaving the default Selamta.
+    const tizita = [
+      'h191', 'h234', 'h253', 'h259', 'h261', 'h267', 'h293', 'h294', //
+      'h299', 'h305', 'h306', 'h307', 'h308', 'h309', 'h310', 'h317',
+      'h327', 'h328', 'h333', 'h334',
+    ];
+    for (final id in tizita) {
+      expect(store.songById(id)!.kignit, 'tizita', reason: id);
+    }
+    expect(store.songById('h304')!.kignit, 'anchihoye');
+    for (final song in store.allSongs) {
+      for (final line in [song.title, ...song.lyrics]) {
+        expect(line.contains('ቅኝት'), isFalse, reason: '${song.id}: $line');
+      }
+    }
+  });
+
   testWidgets('Library 5-tab dock, filters, song reader, setlists, and TunerSong work end-to-end',
       (tester) async {
     final ctx = await pumpLibraryApp(tester);

@@ -24,7 +24,7 @@ class BegenaKignitMeta {
   final String nameEn;
   final String nameAm;
 
-  /// Semitone intervals relative to C (for 5 Begena strings).
+  /// Semitones above the home string, lowest string first.
   final List<int> intervals;
 
   /// Visual badge variant matching design (`0`: neutral, `1`: sage, `2`: warm).
@@ -38,7 +38,9 @@ const List<BegenaKignitMeta> kBegenaKignits = [
     id: 'selamta',
     nameEn: 'Selamta',
     nameAm: 'ሰላምታ',
-    intervals: [0, 2, 4, 7, 9],
+    // Not the same as Tizita: the third string is a half step higher. Measured
+    // on recordings by two players of hymns the books list as Selamta.
+    intervals: [0, 2, 5, 7, 9],
     toneStyle: 0,
   ),
   BegenaKignitMeta(

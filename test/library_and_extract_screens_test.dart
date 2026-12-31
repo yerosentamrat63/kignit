@@ -233,6 +233,38 @@ void main() {
     );
   });
 
+  testWidgets('tuner numbers hymns from the books 2-3-1-5-4, low to high',
+      (tester) async {
+    usePhoneSize(tester, height: 2400);
+    for (final (kignit, notes) in [
+      ('selamta', ['C', 'D', 'F', 'G', 'A']),
+      ('tizita', ['C', 'D', 'E', 'G', 'A']),
+      ('anchihoye', ['C', 'C#', 'F', 'F#', 'A']),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(kignit),
+          theme: KignitTheme.buildTheme(KignitColors.light),
+          home: Scaffold(
+            body: TunerScreen(
+              strings: AppStrings.of(false),
+              audioInput: FakeAudioInputService(),
+              onOpenLanguage: () {},
+              targetSong: BegenaSong.fromJson({'id': 'h1', 'kignit': kignit}),
+            ),
+          ),
+        ),
+      );
+      final texts = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data)
+          .toList();
+      expect(texts.sublist(texts.length - 10), [
+        for (var i = 0; i < 5; i++) ...['${kBegenaStringOrder[i]}', notes[i]],
+      ]);
+    }
+  });
+
   testWidgets('extractor shows, copies, renumbers and saves the numbers',
       (tester) async {
     usePhoneSize(tester, height: 2600);
