@@ -170,7 +170,7 @@ class EarProgressStore extends ChangeNotifier {
   List<PluckedNote> atChosenPitch(List<PluckedNote> notes) => [
         for (final n in notes)
           PluckedNote(n.midi + _pitch.semitones, n.startSeconds,
-              ringSeconds: n.ringSeconds),
+              ringSeconds: n.ringSeconds, raised: _pitch != TonePitch.low),
       ];
 
   int? bestFor(String lessonId) => _best[lessonId];

@@ -13,6 +13,7 @@ abstract class TonePlayer {
 Future<List<KirarSample>> loadKirarSamples() async => [
       for (final e in kirarSampleFiles.entries)
         KirarSample(
+          e.key,
           e.value,
           wavSamples(await rootBundle.load('assets/audio/kirar/${e.key}.wav')),
         ),

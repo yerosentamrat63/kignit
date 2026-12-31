@@ -4,11 +4,19 @@ import 'dart:typed_data';
 const int kSynthSampleRate = 44100;
 
 class PluckedNote {
-  const PluckedNote(this.midi, this.startSeconds, {this.ringSeconds = 1.4});
+  const PluckedNote(
+    this.midi,
+    this.startSeconds, {
+    this.ringSeconds = 1.4,
+    this.raised = false,
+  });
 
   final double midi;
   final double startSeconds;
   final double ringSeconds;
+
+  /// Played above the low pitch setting.
+  final bool raised;
 }
 
 double midiToHz(double midi) => 440.0 * math.pow(2, (midi - 69) / 12);

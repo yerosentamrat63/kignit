@@ -5,31 +5,34 @@ import 'pluck_synth.dart';
 
 /// One recorded kirar string and the note it sounds.
 class KirarSample {
-  const KirarSample(this.midi, this.pcm);
+  const KirarSample(this.name, this.midi, this.pcm);
 
+  final String name;
   final double midi;
   final Int16List pcm;
 }
 
 /// Files in assets/audio/kirar and their measured notes. The first five are
 /// strings as played. A kirar has no strings higher than those, so the "up"
-/// files are the E, F sharp and G sharp strings raised in pitch, with the sound
-/// of the kirar's body kept where it was. Raising the body too makes it sound
-/// like a zither.
+/// files are the G sharp string raised in pitch, with the sound of the kirar's
+/// body kept where it was. Raising the body too makes it sound like a zither.
 const Map<String, double> kirarSampleFiles = {
   'e3': 52.133,
   'fs3': 54.157,
   'gs3': 56.406,
   'b3': 59.204,
   'cs4': 61.129,
+  'up60': 60,
+  'up62': 62,
   'up64': 64,
   'up66': 66,
   'up68': 68,
-  'up70': 70,
   'up72': 72,
   'up74': 74,
   'up76': 76,
   'up78': 78,
+  'up80': 80,
+  'up82': 82,
   'up84': 84,
   'up86': 86,
   'up88': 88,
@@ -52,6 +55,23 @@ Int16List wavSamples(ByteData wav) {
   throw const FormatException('WAV file has no sound data');
 }
 
+/// Strings that sound plainer than the raised ones. They suit the low pitch but
+/// would stand out next to raised notes.
+const Set<String> _plainStrings = {'b3', 'cs4'};
+
+/// Raised notes that would take over from the real B and C sharp strings.
+const Set<String> _shadowsStrings = {'up60', 'up62'};
+
+/// Low notes use the strings as played wherever one is near; the rest use the
+/// raised set, so Medium and High change evenly from key to key.
+List<KirarSample> _choicesFor(PluckedNote note, List<KirarSample> samples) => [
+      for (final s in samples)
+        if (note.raised
+            ? !_plainStrings.contains(s.name)
+            : !_shadowsStrings.contains(s.name))
+          s,
+    ];
+
 /// Mixes [notes] from the recorded string nearest to each one, played slightly
 /// faster or slower to land exactly on the note. Returns 16-bit mono PCM.
 Int16List renderKirar(List<PluckedNote> notes, List<KirarSample> samples) {
@@ -61,7 +81,7 @@ Int16List renderKirar(List<PluckedNote> notes, List<KirarSample> samples) {
       .reduce(math.max);
   final mix = Float64List(total);
   for (final n in notes) {
-    final sample = samples.reduce((a, b) =>
+    final sample = _choicesFor(n, samples).reduce((a, b) =>
         (a.midi - n.midi).abs() <= (b.midi - n.midi).abs() ? a : b);
     _addSample(mix, n, sample);
   }

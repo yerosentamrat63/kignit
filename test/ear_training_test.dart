@@ -54,7 +54,9 @@ void main() {
       for (final pitch in TonePitch.values) {
         for (final note in used) {
           final midi = note + pitch.semitones;
-          final pcm = renderKirar([PluckedNote(midi.toDouble(), 0)], kirar);
+          final pcm = renderKirar([
+            PluckedNote(midi.toDouble(), 0, raised: pitch != TonePitch.low)
+          ], kirar);
           final hz = yinDetect(_window(pcm, 0.12), kSynthSampleRate,
                   minFreq: 70, maxFreq: 2000)!
               .freq;
@@ -68,6 +70,19 @@ void main() {
               reason: 'midi $midi fades too fast');
         }
       }
+    });
+
+    test('low keeps the real strings; medium does not mix them in', () {
+      final strings = [
+        for (final s in kirar)
+          if (!s.name.startsWith('up')) s,
+      ];
+      for (var midi = 43; midi <= 62; midi++) {
+        final low = [PluckedNote(midi.toDouble(), 0)];
+        expect(renderKirar(low, kirar), renderKirar(low, strings));
+      }
+      const c4 = [PluckedNote(60, 0, raised: true)];
+      expect(renderKirar(c4, kirar), isNot(renderKirar(c4, strings)));
     });
 
     test('stays within range and ends silently', () {
