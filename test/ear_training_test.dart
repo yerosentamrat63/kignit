@@ -125,19 +125,19 @@ void main() {
     });
   });
 
-  test('pitch moves by whole octaves, defaults to high, and is remembered',
+  test('pitch moves by whole octaves, defaults to low, and is remembered',
       () async {
     SharedPreferences.setMockInitialValues({});
     final store = EarProgressStore();
     await store.load();
-    expect(store.pitch, TonePitch.high);
-    await store.setPitch(TonePitch.low);
+    expect(store.pitch, TonePitch.low);
+    await store.setPitch(TonePitch.high);
     final moved = store.atChosenPitch(const [PluckedNote(64, 1.5)]).single;
-    expect(moved.midi, 52);
+    expect(moved.midi, 76);
     expect(moved.startSeconds, 1.5);
     final reopened = EarProgressStore();
     await reopened.load();
-    expect(reopened.pitch, TonePitch.low);
+    expect(reopened.pitch, TonePitch.high);
   });
 
   group('quiz', () {
@@ -196,7 +196,7 @@ void main() {
     testWidgets('changing the pitch replays the question at that pitch',
         (tester) async {
       await open(tester, earLessons.first);
-      expect(player.played.last.first.midi, 72);
+      expect(player.played.last.first.midi, 48);
       await tester.scrollUntilVisible(find.text('Medium'), 100);
       await tester.tap(find.text('Medium'));
       await tester.pump();

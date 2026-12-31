@@ -12,8 +12,10 @@ class KirarSample {
 }
 
 /// Files in assets/audio/kirar and their measured notes. The first five are
-/// strings as played; the "up" files are the C sharp string raised in pitch,
-/// because a kirar has no strings that high.
+/// strings as played. A kirar has no strings higher than those, so the "up"
+/// files are the E, F sharp and G sharp strings raised in pitch, with the sound
+/// of the kirar's body kept where it was. Raising the body too makes it sound
+/// like a zither.
 const Map<String, double> kirarSampleFiles = {
   'e3': 52.133,
   'fs3': 54.157,
@@ -21,13 +23,15 @@ const Map<String, double> kirarSampleFiles = {
   'b3': 59.204,
   'cs4': 61.129,
   'up64': 64,
-  'up67': 67,
+  'up66': 66,
+  'up68': 68,
   'up70': 70,
-  'up73': 73,
+  'up72': 72,
+  'up74': 74,
   'up76': 76,
-  'up79': 79,
-  'up82': 82,
-  'up85': 85,
+  'up78': 78,
+  'up84': 84,
+  'up86': 86,
   'up88': 88,
 };
 

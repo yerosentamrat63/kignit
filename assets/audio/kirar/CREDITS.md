@@ -13,4 +13,4 @@
 | gs3 | 5:19 | G sharp 3 |
 | b3 | 5:31 | B3 |
 | cs4 | 5:17 | C sharp 4 |
-| up64 to up88 | made from cs4 | raised in pitch, length kept |
+| up64 to up88 | made from e3, fs3 and gs3 | raised in pitch, length and body sound kept |
