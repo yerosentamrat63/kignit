@@ -138,11 +138,11 @@ List<EarQuestion> buildQuestions(EarLesson lesson, math.Random rng) {
 }
 
 /// How high the played tones are. Whole octaves only, so C is still C.
-/// Low is where a kirar's own strings are; the others are octaves above.
+/// Low is where a kirar's own strings are; medium is an octave above. Mezmurs
+/// are not sung higher than that.
 enum TonePitch {
   low(-12),
-  medium(0),
-  high(12);
+  medium(0);
 
   const TonePitch(this.semitones);
   final int semitones;

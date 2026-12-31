@@ -30,12 +30,6 @@ const Map<String, double> kirarSampleFiles = {
   'up72': 72,
   'up74': 74,
   'up76': 76,
-  'up78': 78,
-  'up80': 80,
-  'up82': 82,
-  'up84': 84,
-  'up86': 86,
-  'up88': 88,
 };
 
 /// Reads the samples out of a 16-bit mono 44.1 kHz WAV file.
@@ -63,7 +57,7 @@ const Set<String> _plainStrings = {'b3', 'cs4'};
 const Set<String> _shadowsStrings = {'up60', 'up62'};
 
 /// Low notes use the strings as played wherever one is near; the rest use the
-/// raised set, so Medium and High change evenly from key to key.
+/// raised set, so Medium changes evenly from key to key.
 List<KirarSample> _choicesFor(PluckedNote note, List<KirarSample> samples) => [
       for (final s in samples)
         if (note.raised

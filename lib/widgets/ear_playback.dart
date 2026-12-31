@@ -155,7 +155,7 @@ class EarPage extends StatelessWidget {
   }
 }
 
-/// Low / Medium / High choice for every tone the app plays.
+/// Low / Medium choice for every tone the app plays.
 class TonePitchPicker extends StatelessWidget {
   const TonePitchPicker({
     super.key,

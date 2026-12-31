@@ -490,7 +490,6 @@ class AppStrings {
   String earPitchName(TonePitch pitch) => switch (pitch) {
         TonePitch.low => isAmharic ? 'ዝቅተኛ' : 'Low',
         TonePitch.medium => isAmharic ? 'መካከለኛ' : 'Medium',
-        TonePitch.high => isAmharic ? 'ከፍተኛ' : 'High',
       };
 
   String get earSoundCredit => isAmharic

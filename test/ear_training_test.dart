@@ -146,13 +146,19 @@ void main() {
     final store = EarProgressStore();
     await store.load();
     expect(store.pitch, TonePitch.low);
-    await store.setPitch(TonePitch.high);
+    await store.setPitch(TonePitch.medium);
     final moved = store.atChosenPitch(const [PluckedNote(64, 1.5)]).single;
-    expect(moved.midi, 76);
+    expect(moved.midi, 64);
     expect(moved.startSeconds, 1.5);
     final reopened = EarProgressStore();
     await reopened.load();
-    expect(reopened.pitch, TonePitch.high);
+    expect(reopened.pitch, TonePitch.medium);
+
+    // A phone that had the removed High setting falls back to low.
+    SharedPreferences.setMockInitialValues({'kignit-ear-octave': 'high'});
+    final old = EarProgressStore();
+    await old.load();
+    expect(old.pitch, TonePitch.low);
   });
 
   group('quiz', () {
