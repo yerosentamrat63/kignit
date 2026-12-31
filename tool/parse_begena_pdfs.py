@@ -783,6 +783,15 @@ def borrow_kignits(songs, sources):
     return filled
 
 
+# No book names these. Worked out from recordings of the same singer: two
+# recordings agree, and the sung notes are the five of this kignit and no other.
+# Tizita, Selamta and minor Bati share their notes, so a hymn on those stays
+# unknown until someone who plays it says which one it is.
+HEARD_KIGNITS = {
+    ("ሊቀ መዘምራን ይልማ ኃይሉ", "የአብ ቃል አክብሮሽ"): "anchihoye",
+}
+
+
 # ---------------------------------------------------------------------------
 # Main pipeline + deduplication + quality post-processing
 # ---------------------------------------------------------------------------
@@ -874,6 +883,10 @@ def main():
         })
 
     borrow_kignits(final_songs, all_raw)
+    for s in final_songs:
+        heard = HEARD_KIGNITS.get((s["zemari"], s["title"]))
+        if heard and s["kignit"] == "unknown":
+            s["kignit"] = heard
 
     # Sort canonically by title (Amharic order)
     final_songs.sort(key=lambda x: x["title"])
