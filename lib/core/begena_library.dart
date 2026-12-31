@@ -69,7 +69,25 @@ const List<BegenaKignitMeta> kBegenaKignits = [
     intervals: [0, 4, 5, 7, 11],
     toneStyle: 1,
   ),
+  // Only songs extracted from audio use the two minor kignits.
+  BegenaKignitMeta(
+    id: 'tizitaMinor',
+    nameEn: 'Tizita (Minor)',
+    nameAm: 'ትዝታ (ደቂቅ)',
+    intervals: [0, 2, 3, 7, 8],
+    toneStyle: 1,
+  ),
+  BegenaKignitMeta(
+    id: 'batiMinor',
+    nameEn: 'Bati (Minor)',
+    nameAm: 'ባቲ (ደቂቅ)',
+    intervals: [0, 3, 5, 7, 10],
+    toneStyle: 1,
+  ),
 ];
+
+/// Hymn-book string numbers from the lowest string to the highest.
+const List<int> kBegenaStringOrder = [2, 3, 1, 5, 4];
 
 final Map<String, BegenaKignitMeta> kBegenaKignitById = {
   for (final k in kBegenaKignits) k.id: k,
@@ -117,6 +135,7 @@ class BegenaSong {
     required this.page,
     required this.strings,
     required this.lyrics,
+    this.stringNotes,
   })  : kignit = normalizeKignitId(kignit),
         _searchKeyAm = _foldAmharic(
             '$title $zemari ${kignitMetaOf(kignit).nameAm} ${lyrics.join(' ')}'
@@ -142,12 +161,22 @@ class BegenaSong {
   final List<List<String>> strings;
   final List<String> lyrics;
 
+  /// Notes the strings were heard at (`0..11` from C, lowest string first), for
+  /// songs extracted from audio. Null for hymns from the books.
+  final List<int>? stringNotes;
+
+  /// Notes to tune to: the recording's own, or the kignit's from C.
+  List<int> get tuningNotes => stringNotes ?? kignitMetaOf(kignit).intervals;
+
   final String _searchKeyAm;
   final String _searchKeyAmCompact;
   final String _searchKeyEn;
   final String _searchKeyEnPhonetic;
 
   bool get hasStrings => strings.isNotEmpty;
+
+  /// True for songs the user added, which can be renamed and deleted.
+  bool get isCustom => id.startsWith('custom-') || id.startsWith('yt-');
 
   String displayTitle(bool isAmharic) =>
       isAmharic ? title : (titleEn.isNotEmpty ? '$title · $titleEn' : title);
@@ -199,6 +228,7 @@ class BegenaSong {
         .map((row) => (row as List).map((e) => e.toString()).toList())
         .toList();
     final rawLyrics = json['lyrics'] as List? ?? const [];
+    final rawNotes = json['stringNotes'] as List?;
     return BegenaSong(
       id: json['id'] as String,
       title: json['title'] as String? ?? '',
@@ -211,6 +241,9 @@ class BegenaSong {
       page: ((json['page'] as num?) ?? 1).toInt(),
       strings: parsedStrings,
       lyrics: rawLyrics.map((e) => e.toString()).toList(),
+      stringNotes: rawNotes?.length == 5
+          ? rawNotes!.map((e) => (e as num).toInt() % 12).toList()
+          : null,
     );
   }
 
@@ -226,6 +259,7 @@ class BegenaSong {
         'page': page,
         'strings': strings,
         'lyrics': lyrics,
+        if (stringNotes != null) 'stringNotes': stringNotes,
       };
 }
 
@@ -682,10 +716,45 @@ class LibraryStore extends ChangeNotifier {
     }
   }
 
+  Future<void> renameCustomSong(String songId, String title) async {
+    final song = _songById[songId];
+    final trimmed = title.trim();
+    if (song == null || !song.isCustom || trimmed.isEmpty) return;
+    final renamed = BegenaSong.fromJson({
+      ...song.toJson(),
+      'title': trimmed,
+      'titleEn': trimmed,
+    });
+    _songs = [for (final s in _songs) s.id == songId ? renamed : s];
+    _songById = {for (final s in _songs) s.id: s};
+    notifyListeners();
+    await _persistCustomSongs();
+  }
+
+  /// Deletes a song the user added, also from saved songs and setlists.
+  Future<void> deleteCustomSong(String songId) async {
+    final song = _songById[songId];
+    if (song == null || !song.isCustom) return;
+    _songs = [for (final s in _songs) if (s.id != songId) s];
+    _songById = {for (final s in _songs) s.id: s};
+    _savedIds.remove(songId);
+    for (var i = 0; i < _setlists.length; i++) {
+      final ids = _setlists[i].songIds;
+      if (ids.contains(songId)) {
+        _setlists[i] = _setlists[i]
+            .copyWith(songIds: ids.where((id) => id != songId).toList());
+      }
+    }
+    notifyListeners();
+    await _persistCustomSongs();
+    await _persistSaved();
+    await _persistSetlists();
+  }
+
   Future<void> _persistCustomSongs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final customOnes = _songs.where((s) => s.id.startsWith('yt-') || s.id.startsWith('custom-')).toList();
+      final customOnes = _songs.where((s) => s.isCustom).toList();
       await prefs.setString(
         _customSongsStorageKey,
         jsonEncode(customOnes.map((e) => e.toJson()).toList()),

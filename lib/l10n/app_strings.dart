@@ -138,6 +138,11 @@ class AppStrings {
   }
 
   String get clearAllBtn => isAmharic ? 'ሁሉንም አጥፋ' : 'Clear all';
+  String get clearHistoryTitle =>
+      isAmharic ? 'ታሪኩ በሙሉ ይጥፋ?' : 'Delete all history?';
+  String get clearHistoryBody => isAmharic
+      ? 'የተቀመጡት ውጤቶች በሙሉ ይጠፋሉ። መመለስ አይቻልም።'
+      : 'All saved results will be deleted. This cannot be undone.';
   String get noHistoryTitle =>
       isAmharic ? 'እስካሁን የተቀመጠ ውጤት የለም።' : 'No analyses yet.';
   String get noHistorySub => isAmharic
@@ -412,6 +417,16 @@ class AppStrings {
       isAmharic ? 'ወደ መዝሙር ቤት አስቀምጥ' : 'Save to Library';
   String get savedToLibraryBtn =>
       isAmharic ? 'በመዝሙር ቤት ተቀምጧል ✓' : 'Saved to Library ✓';
+  String get stringsCopiedMsg =>
+      isAmharic ? 'የክር ቁጥሮቹ ተቀድተዋል' : 'String numbers copied';
+  String get songNameTitle => isAmharic ? 'የመዝሙሩ ስም' : 'Song name';
+  String get saveNameBtn => isAmharic ? 'አስቀምጥ' : 'Save';
+  String get renameSongLabel => isAmharic ? 'ስም ቀይር' : 'Rename song';
+  String get deleteSongTitle => isAmharic ? 'መዝሙሩ ይሰረዝ?' : 'Delete song?';
+  String get deleteSongBody => isAmharic
+      ? 'ከመዝሙር ቤትዎና ከ Setlists ይጠፋል። መመለስ አይቻልም።'
+      : 'It will be removed from your library and setlists. '
+          'This cannot be undone.';
 
   // App updates
   String updateAvailableTitle(String version) => isAmharic

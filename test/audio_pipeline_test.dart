@@ -171,13 +171,14 @@ void main() {
       final dTizita = kignits.firstWhere((k) => k.id == KignitId.tizitaMajor);
       final known = KignitMatch(kignit: dTizita, tonic: 2, score: 95); // D
 
-      // Simulate book h134 motif: 4 (B2=123.5) -> 5 (A2=110) -> 2 (D3=146.8) with ድርብ D4(293.6) -> 3 (E3=164.8) -> 1 (F#3=185)
+      // Low to high the hymn books number the strings 2-3-1-5-4, so with D as
+      // the home note: 2=D2, 3=E2, 1=F#2, 5=A2, 4=B2.
       final events = <(double f1, double? f2, int expected)>[
         (123.47, null, 4),
-        (110.00, 293.66, 5), // bass A2 + upper dirib harmonic
-        (146.83, 293.66, 2), // octave dirib D3+D4
-        (164.81, null, 3),
-        (185.00, 146.83 * 2, 1), // F#3 with upper overtone
+        (110.00, 293.66, 5), // A2 with a high note sounding above it
+        (73.42, 146.83, 2), // D2 with its octave
+        (82.41, null, 3),
+        (92.50, 146.83 * 2, 1),
       ];
       const slot = 6400;
       final pcm = Float32List(events.length * slot);
@@ -245,8 +246,8 @@ void main() {
       expect(sw.elapsedMilliseconds, lessThan(2500));
       expect(stages, containsAll(['separating', 'detecting', 'building']));
       expect(pcts.last, 100);
-      expect(result.kignitMatch.kignit.id, KignitId.tizitaMajor);
-      expect(result.kignitMatch.tonic, 0);
+      expect(result.tuning.libraryId, 'tizita');
+      expect(result.homePitchClass, 0);
       expect(result.plucks.length, greaterThan(50));
     });
 
@@ -255,10 +256,10 @@ void main() {
       final store = LibraryStore(initialAssetJson: '{"books":[],"songs":[]}');
       await store.load();
 
-      final tizitaMajor =
-          kignits.firstWhere((k) => k.id == KignitId.tizitaMajor);
       final result = StringExtractionResult(
-        kignitMatch: KignitMatch(kignit: tizitaMajor, tonic: 0, score: 90),
+        tuning:
+            kBegenaTunings.firstWhere((t) => t.libraryId == 'tizitaMinor'),
+        homePitchClass: 2,
         plucks: const [],
         lines: const [
           ExtractedStringLine(
@@ -284,7 +285,99 @@ void main() {
 
       final reloaded = LibraryStore(initialAssetJson: '{"books":[],"songs":[]}');
       await reloaded.load();
-      expect(reloaded.songById('custom-abc12345')?.strings.first, ['423', '224']);
+      final song2 = reloaded.songById('custom-abc12345')!;
+      expect(song2.strings.first, ['423', '224']);
+      // The minor scale and the key it was heard in both survive.
+      expect(song2.kignit, 'tizitaMinor');
+      expect(song2.tuningNotes, [2, 4, 5, 9, 10]);
+
+      final list = await reloaded.createSetlist('A', initialSongId: song2.id);
+      await reloaded.renameCustomSong(song2.id, ' New name ');
+      expect(reloaded.songById(song2.id)!.title, 'New name');
+      expect(reloaded.songById(song2.id)!.tuningNotes, [2, 4, 5, 9, 10]);
+
+      await reloaded.deleteCustomSong(song2.id);
+      final after = LibraryStore(initialAssetJson: '{"books":[],"songs":[]}');
+      await after.load();
+      expect(after.songById(song2.id), isNull);
+      expect(after.isSaved(song2.id), isFalse);
+      expect(
+        after.setlists.firstWhere((s) => s.id == list.id).songIds,
+        isEmpty,
+      );
+    });
+
+    test('hymns from the books cannot be deleted or renamed', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = LibraryStore(
+        initialAssetJson: '{"books":[],"songs":[{"id":"h1","title":"A"}]}',
+      );
+      await store.load();
+      await store.deleteCustomSong('h1');
+      await store.renameCustomSong('h1', 'B');
+      expect(store.songById('h1')?.title, 'A');
+    });
+
+    // Real begena strings lie around 60-125 Hz and buzz: nearly all the sound
+    // is in the harmonics. Tuned a little off the piano, as players tune.
+    for (final (id, home) in [
+      ('selamta', 36.2),
+      ('selamta', 35.4),
+      ('tizita', 38.4),
+      ('tizita', 35.0),
+      ('anchihoye', 35.9),
+      ('anchihoye', 37.0),
+      ('anchihoye', 40.0),
+      ('tizitaMinor', 38.0),
+      ('batiMinor', 36.0),
+    ]) {
+      test('reads low, buzzing begena strings: $id at $home', () {
+        const sr = 16000;
+        const slot = 8000;
+        final tuning = kBegenaTunings.firstWhere((t) => t.libraryId == id);
+        const book = '2315423451342222315544113';
+        final pcm = Float32List(book.length * slot);
+        for (var p = 0; p < book.length; p++) {
+          final degree = kBegenaStringOrder.indexOf(int.parse(book[p]));
+          final midi = home + tuning.intervals[degree];
+          final f = 440 * math.pow(2, (midi - 69) / 12);
+          for (var i = 0; i < slot; i++) {
+            final t = i / sr;
+            var v = 0.02 * math.sin(2 * math.pi * f * t);
+            for (var h = 2; h <= 12; h++) {
+              v += math.sin(2 * math.pi * f * h * t + h) / h;
+            }
+            pcm[p * slot + i] =
+                0.2 * v * (i < 160 ? i / 160 : math.exp(-t * 4));
+          }
+        }
+
+        final result = extractBegenaStringsSync(samples: pcm, sampleRate: sr);
+        expect(result.tuning.libraryId, id);
+        expect(result.homePitchClass, home.round() % 12);
+        expect(result.plucks.map((p) => p.stringNumber).join(), book);
+        expect(result.lines.expand((l) => l.chunks).join(), book);
+
+        final scale = result.withOrdering(BegenaStringOrdering.ascendingScale);
+        expect(
+          scale.lines.expand((l) => l.chunks).join(),
+          [
+            for (final d in book.split(''))
+              kBegenaStringOrder.indexOf(int.parse(d)) + 1,
+          ].join(),
+        );
+        // Saving always keeps the book numbering.
+        expect(scale.toBegenaSong(title: 'x').strings.expand((l) => l).join(), book);
+      });
+    }
+
+    test('silence gives no strings', () {
+      final result = extractBegenaStringsSync(
+        samples: Float32List(16000 * 3),
+        sampleRate: 16000,
+      );
+      expect(result.plucks, isEmpty);
+      expect(result.overallConfidence, 0);
     });
   });
 }

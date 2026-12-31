@@ -9,7 +9,9 @@ import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../services/audio_input_service.dart';
 import '../theme/kignit_theme.dart';
+import '../widgets/kignit_dialogs.dart';
 import '../widgets/kignit_notice.dart';
+import '../widgets/strings_scope.dart';
 
 class StringExtractScreen extends StatefulWidget {
   const StringExtractScreen({
@@ -79,26 +81,30 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
     }
   }
 
-  Future<void> _toggleOrdering(BegenaStringOrdering next) async {
-    setState(() => _ordering = next);
-    final extracted = await extractBegenaStringsInIsolate(
-      samples: widget.audio.samples,
-      sampleRate: widget.audio.sampleRate,
-      knownMatch: _result?.kignitMatch ?? widget.knownMatch,
-      ordering: next,
-      onProgress: (_, _) {},
-    );
-    if (!mounted) return;
+  void _toggleOrdering(BegenaStringOrdering next) {
     setState(() {
-      _result = extracted;
-      _savedToLibrary = false;
+      _ordering = next;
+      _result = _result?.withOrdering(next);
     });
+  }
+
+  /// The file name without its ending, e.g. ".mp3".
+  String get _defaultTitle {
+    final name = widget.audio.fileName;
+    final short = name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{2,4}$'), '').trim();
+    return short.isEmpty ? name : short;
   }
 
   Future<void> _saveToLibrary() async {
     final res = _result;
     if (res == null || _savedToLibrary) return;
-    final song = res.toBegenaSong(title: widget.audio.fileName);
+    final name = await askSongName(
+      context,
+      strings: StringsScope.of(context, widget.strings),
+      initial: _defaultTitle,
+    );
+    if (name == null || !mounted || _savedToLibrary) return;
+    final song = res.toBegenaSong(title: name);
     await widget.libraryStore.addCustomSong(song, markSaved: true);
     if (mounted) {
       setState(() => _savedToLibrary = true);
@@ -108,7 +114,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   void _tuneForSong() {
     final res = _result;
     if (res == null) return;
-    final song = res.toBegenaSong(title: widget.audio.fileName);
+    final song = res.toBegenaSong(title: _defaultTitle);
     Navigator.of(context).popUntil((route) => route.isFirst);
     widget.onTuneForSong(song);
   }
@@ -118,7 +124,9 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
     unawaited(Clipboard.setData(ClipboardData(text: text)));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(widget.strings.savedToLibraryBtn),
+        content: Text(
+          StringsScope.of(context, widget.strings).stringsCopiedMsg,
+        ),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -127,7 +135,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.kignit;
-    final s = widget.strings;
+    final s = StringsScope.of(context, widget.strings);
     final res = _result;
 
     return Scaffold(
@@ -268,9 +276,11 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        stepLabels[activeIdx],
-                        style: KignitTheme.mono(fontSize: 11, color: c.mute),
+                      Expanded(
+                        child: Text(
+                          stepLabels[activeIdx],
+                          style: KignitTheme.mono(fontSize: 11, color: c.mute),
+                        ),
                       ),
                       Text(
                         '$_progress%',
@@ -334,7 +344,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
     StringExtractionResult res,
   ) {
     final kignitLabel =
-        '${s.pitchNames[res.kignitMatch.tonic]} · ${res.kignitMatch.kignit.localizedName(s.isAmharic)}';
+        '${s.pitchNames[res.homePitchClass]} · ${kignitMetaOf(res.tuning.libraryId).label(s.isAmharic)}';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(22, 14, 22, 32),

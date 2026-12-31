@@ -3,15 +3,14 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'audio_analyzer.dart';
 import 'audio_preprocessor.dart';
 import 'begena_library.dart';
 import 'pitch.dart';
 
 /// Begena string numbering convention.
 enum BegenaStringOrdering {
-  /// Ethiopian traditional 5-string Begena numbering used in hymn books
-  /// (`2`=tonic, `3`=+2/deg1, `1`=+3/deg2, `5`=deg3, `4`=deg4).
+  /// Numbering used in the hymn books: 2-3-1-5-4 from the lowest string up,
+  /// with string 2 as the home note.
   traditionalBegena,
 
   /// Ascending scale degree order (`1`..`5` from tonic upward).
@@ -25,7 +24,6 @@ class ExtractedStringPluck {
     required this.pitchClass,
     required this.stringNumber,
     required this.confidence,
-    this.isDirib = false,
   });
 
   final double timeSeconds;
@@ -35,9 +33,6 @@ class ExtractedStringPluck {
   /// Begena string number `1..5`.
   final int stringNumber;
   final double confidence;
-
-  /// True when two distinct scale strings sounded strongly together (ድርብ).
-  final bool isDirib;
 }
 
 class ExtractedStringLine {
@@ -54,7 +49,8 @@ class ExtractedStringLine {
 
 class StringExtractionResult {
   const StringExtractionResult({
-    required this.kignitMatch,
+    required this.tuning,
+    required this.homePitchClass,
     required this.plucks,
     required this.lines,
     required this.timelineGrid,
@@ -63,7 +59,10 @@ class StringExtractionResult {
     this.ordering = BegenaStringOrdering.traditionalBegena,
   });
 
-  final KignitMatch kignitMatch;
+  final BegenaTuning tuning;
+
+  /// Note name of the home string (string 2), `0..11` from C.
+  final int homePitchClass;
   final List<ExtractedStringPluck> plucks;
   final List<ExtractedStringLine> lines;
 
@@ -73,7 +72,48 @@ class StringExtractionResult {
   final double durationSeconds;
   final BegenaStringOrdering ordering;
 
-  bool get hasLowConfidenceLines => lines.any((l) => l.isUncertain);
+  /// The same result with the strings renumbered. Nothing is analysed again.
+  StringExtractionResult withOrdering(BegenaStringOrdering next) {
+    if (next == ordering) return this;
+    final renumber = {
+      for (var i = 0; i < 5; i++)
+        _mapDegreeIndexToString(i, ordering): _mapDegreeIndexToString(i, next),
+    };
+    return StringExtractionResult(
+      tuning: tuning,
+      homePitchClass: homePitchClass,
+      plucks: [
+        for (final p in plucks)
+          ExtractedStringPluck(
+            timeSeconds: p.timeSeconds,
+            freq: p.freq,
+            pitchClass: p.pitchClass,
+            stringNumber: renumber[p.stringNumber]!,
+            confidence: p.confidence,
+          ),
+      ],
+      lines: [
+        for (final l in lines)
+          ExtractedStringLine(
+            chunks: [
+              for (final chunk in l.chunks)
+                chunk.split('').map((d) => renumber[int.parse(d)]).join(),
+            ],
+            confidence: l.confidence,
+            isUncertain: l.isUncertain,
+          ),
+      ],
+      timelineGrid: [
+        for (var row = 1; row <= 5; row++)
+          timelineGrid[
+              renumber.entries.firstWhere((e) => e.value == row).key - 1],
+      ],
+      overallConfidence: overallConfidence,
+      durationSeconds: durationSeconds,
+      ordering: next,
+    );
+  }
+
 
   BegenaSong toBegenaSong({
     required String title,
@@ -89,392 +129,532 @@ class StringExtractionResult {
       titleEn: titleEn.trim().isNotEmpty ? titleEn.trim() : title.trim(),
       zemari: zemari.trim(),
       zemariEn: zemariEn.trim().isNotEmpty ? zemariEn.trim() : zemari.trim(),
-      kignit: mapKignitIdToLibraryId(kignitMatch.kignit.id),
+      kignit: tuning.libraryId,
+      stringNotes: [
+        for (final i in tuning.intervals) (homePitchClass + i) % 12,
+      ],
       level: 1,
       book: '',
       page: 1,
-      strings: lines.map((l) => l.chunks).toList(),
+      // Saved songs always use the hymn-book numbering, like the library.
+      strings: withOrdering(BegenaStringOrdering.traditionalBegena)
+          .lines
+          .map((l) => l.chunks)
+          .toList(),
       lyrics: const [],
     );
   }
 }
 
-String mapKignitIdToLibraryId(KignitId id) => switch (id) {
-      KignitId.tizitaMajor => 'tizita',
-      KignitId.tizitaMinor => 'tizita',
-      KignitId.batiMajor => 'bati',
-      KignitId.batiMinor => 'bati',
-      KignitId.ambassel => 'ambassel',
-      KignitId.anchihoye => 'anchihoye',
-    };
+/// How the five played strings of a begena are tuned, from the lowest string up.
+///
+/// The hymn books number the strings 2-3-1-5-4 from lowest to highest, with
+/// string 2 as the home note.
+class BegenaTuning {
+  const BegenaTuning(this.libraryId, this.intervals, {this.kignitId, this.bias = 0});
 
-/// Applies a 2nd-order Butterworth band-pass focus (`90..450 Hz`) to isolate
-/// Begena string fundamental energy while suppressing vocal sibilance and consonants.
-Float64List _applyBegenaOnsetBand(Float64List input, int sampleRate) {
-  final tmp = Float64List.fromList(input);
-  applyHighPassFilter(tmp, sampleRate, cutoffHz: 90.0);
+  /// Kignit id used by the hymn library.
+  final String libraryId;
 
-  final out = Float64List(tmp.length);
-  const cutoffHz = 450.0;
-  if (tmp.isEmpty || cutoffHz >= sampleRate * 0.45) {
-    out.setAll(0, tmp);
-    return out;
-  }
-  final omega = 2.0 * math.pi * cutoffHz / sampleRate;
-  final cosW = math.cos(omega);
-  final sinW = math.sin(omega);
-  final alpha = sinW / math.sqrt2;
-  final a0 = 1.0 + alpha;
-  final b0 = ((1.0 - cosW) * 0.5) / a0;
-  final b1 = (1.0 - cosW) / a0;
-  final b2 = b0;
-  final a1 = (-2.0 * cosW) / a0;
-  final a2 = (1.0 - alpha) / a0;
+  /// Semitones above the home string, lowest string first.
+  final List<int> intervals;
 
-  var z1 = 0.0;
-  var z2 = 0.0;
-  for (var i = 0; i < tmp.length; i++) {
-    final x = tmp[i];
-    final y = b0 * x + z1;
-    z1 = b1 * x - a1 * y + z2;
-    z2 = b2 * x - a2 * y;
-    out[i] = y;
-  }
-  return out;
+  /// Matching scale in [kignits], or null for Selamta, which only begena uses.
+  final KignitId? kignitId;
+
+  /// Small handicap for tunings that are rarely heard on begena, so a tuning
+  /// almost every hymn uses wins a near tie.
+  final double bias;
 }
 
-class _OnsetCandidate {
-  const _OnsetCandidate(this.sampleIndex, this.rms);
-
-  final int sampleIndex;
-  final double rms;
-}
-
-/// Detects pluck onset sample indices using 10 ms RMS frames on the
-/// Begena fundamental band (`90-450 Hz`) and adaptive positive flux peaks.
-List<_OnsetCandidate> _detectPluckOnsets(Float64List signal, int sampleRate) {
-  final hop = math.max(1, (sampleRate * 0.010).round()); // 10 ms
-  final win = math.max(hop, (sampleRate * 0.020).round()); // 20 ms
-  if (signal.length <= win) return const [];
-
-  final frameCount = (signal.length - win) ~/ hop;
-  if (frameCount < 3) return const [];
-
-  final rms = Float64List(frameCount);
-  for (var f = 0; f < frameCount; f++) {
-    rms[f] = computeBufferRms(signal, f * hop, win);
-  }
-
-  final flux = Float64List(frameCount);
-  for (var f = 1; f < frameCount; f++) {
-    final diff = rms[f] - rms[f - 1];
-    flux[f] = diff > 0 ? diff : 0.0;
-  }
-
-  final globalRms = computeBufferRms(signal, 0, signal.length);
-  final minEnergy = math.max(0.015, globalRms * 0.22);
-  final refractoryFrames = math.max(5, (0.115 * sampleRate / hop).round());
-  final onsets = <_OnsetCandidate>[];
-  var lastOnsetFrame = -refractoryFrames;
-
-  for (var f = 1; f < frameCount - 1; f++) {
-    if (f - lastOnsetFrame < refractoryFrames) continue;
-    if (rms[f] < minEnergy && rms[f + 1] < minEnergy) continue;
-
-    final lo = math.max(0, f - 15);
-    final hi = math.min(frameCount, f + 16);
-    var sumFlux = 0.0;
-    for (var k = lo; k < hi; k++) {
-      sumFlux += flux[k];
-    }
-    final avgFlux = sumFlux / math.max(1, hi - lo);
-    final thresh = avgFlux * 1.35 + math.max(0.005, globalRms * 0.03);
-
-    if (flux[f] >= thresh && flux[f] >= flux[f - 1] && flux[f] >= flux[f + 1]) {
-      onsets.add(_OnsetCandidate(f * hop, rms[f]));
-      lastOnsetFrame = f;
-    }
-  }
-
-  if (onsets.length < 3) {
-    final fallbackStep = math.max(1, (sampleRate * 0.25).round());
-    final fallback = <_OnsetCandidate>[];
-    for (var s = 0; s + win < signal.length; s += fallbackStep) {
-      final r = computeBufferRms(signal, s, win);
-      if (r >= minEnergy) {
-        fallback.add(_OnsetCandidate(s, r));
-      }
-    }
-    if (fallback.length > onsets.length) {
-      return fallback;
-    }
-  }
-
-  return onsets;
-}
-
-/// Evaluates windowed Goertzel spectral magnitude at exact [freq] Hz.
-double _goertzelMag(Float64List windowedBuf, int sampleRate, double freq) {
-  if (freq <= 0 || freq >= sampleRate * 0.48) return 0.0;
-  final w0 = 2.0 * math.pi * freq / sampleRate;
-  final coeff = 2.0 * math.cos(w0);
-  var s1 = 0.0;
-  var s2 = 0.0;
-  for (var i = 0; i < windowedBuf.length; i++) {
-    final s0 = windowedBuf[i] + coeff * s1 - s2;
-    s2 = s1;
-    s1 = s0;
-  }
-  final power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
-  return power > 0 ? math.sqrt(power) : 0.0;
-}
-
-List<double> _buildHannWindow(int length) {
-  return List<double>.generate(
-    length,
-    (i) => 0.5 - 0.5 * math.cos((2.0 * math.pi * i) / (length - 1)),
-    growable: false,
-  );
-}
+const List<BegenaTuning> kBegenaTunings = [
+  BegenaTuning('selamta', [0, 2, 5, 7, 9]),
+  BegenaTuning('tizita', [0, 2, 4, 7, 9], kignitId: KignitId.tizitaMajor),
+  BegenaTuning('anchihoye', [0, 1, 5, 6, 9], kignitId: KignitId.anchihoye),
+  BegenaTuning('ambassel', [0, 1, 5, 7, 8],
+      kignitId: KignitId.ambassel, bias: 0.04),
+  BegenaTuning('tizitaMinor', [0, 2, 3, 7, 8],
+      kignitId: KignitId.tizitaMinor, bias: 0.04),
+  BegenaTuning('bati', [0, 4, 5, 7, 11],
+      kignitId: KignitId.batiMajor, bias: 0.04),
+  BegenaTuning('batiMinor', [0, 3, 5, 7, 10],
+      kignitId: KignitId.batiMinor, bias: 0.04),
+];
 
 int _mapDegreeIndexToString(int degreeIndex, BegenaStringOrdering ordering) {
-  // Traditional Ethiopian Begena physical layout (thumb=1, index=2 tonic, middle=3,
-  // ring=4 lower 6th, pinky=5 lower 5th).
-  const traditionalMap = [2, 3, 1, 5, 4];
   final idx = degreeIndex.clamp(0, 4);
   return switch (ordering) {
-    BegenaStringOrdering.traditionalBegena => traditionalMap[idx],
+    BegenaStringOrdering.traditionalBegena => kBegenaStringOrder[idx],
     BegenaStringOrdering.ascendingScale => idx + 1,
   };
 }
 
-typedef _StringCandidate = ({int degIndex, int pitchClass, double baseFreq});
+// The begena buzzes, so most of its sound is in the harmonics and the note
+// itself can be almost silent. Everything below works on harmonic patterns at
+// 4 kHz, which keeps the 60-110 Hz strings that a plain pitch tracker or a
+// rumble filter would lose.
+const int _kRate = 4000;
+const int _kHop = 40; // 10 ms
+const int _kFft = 2048;
+const int _kBins = _kFft ~/ 2;
+const int _kPitchWindow = 512;
+const int _kAttackWindow = 256;
+const int _kHarmonics = 12;
+const double _kGridLow = 30.0; // MIDI
+const int _kGridSize = 340; // 0.1 semitone steps
 
-/// Generates strictly one compact candidate frequency per scale degree (`0..4`)
-/// inside a 9-semitone Begena/Kirar span.
-List<_StringCandidate> _buildClusterCandidates(
-  KignitTemplate kignit,
-  int tonic,
-  double offsetSemitones, {
-  required int tonicOctave,
-  required bool wrapUpperFifthSixthDown,
-}) {
-  final degrees = scaleDegrees(kignit);
-  final out = <_StringCandidate>[];
-  final tonicMidi = (tonicOctave + 1) * 12 + tonic;
-  for (var degIdx = 0; degIdx < degrees.length; degIdx++) {
-    final deg = degrees[degIdx];
-    final shift = (wrapUpperFifthSixthDown && deg >= 6) ? (deg - 12) : deg;
-    final midi = tonicMidi + shift + offsetSemitones;
-    final hz = 440.0 * math.pow(2.0, (midi - 69.0) / 12.0);
-    if (hz < 78.0 || hz > 480.0) continue;
-    out.add((
-      degIndex: degIdx,
-      pitchClass: (tonic + deg) % 12,
-      baseFreq: hz,
-    ));
+double _midiToHz(double midi) =>
+    440.0 * math.pow(2.0, (midi - 69.0) / 12.0).toDouble();
+
+double _gridMidi(int index) => _kGridLow + index * 0.1;
+
+/// Radix-2 FFT with precomputed tables.
+class _Fft {
+  _Fft(this.size)
+      : _cos = Float64List(size ~/ 2),
+        _sin = Float64List(size ~/ 2),
+        _rev = Int32List(size) {
+    for (var i = 0; i < size ~/ 2; i++) {
+      _cos[i] = math.cos(2 * math.pi * i / size);
+      _sin[i] = -math.sin(2 * math.pi * i / size);
+    }
+    for (var i = 1, j = 0; i < size; i++) {
+      var bit = size >> 1;
+      for (; j & bit != 0; bit >>= 1) {
+        j ^= bit;
+      }
+      j ^= bit;
+      _rev[i] = j;
+    }
+  }
+
+  final int size;
+  final Float64List _cos;
+  final Float64List _sin;
+  final Int32List _rev;
+
+  void transform(Float64List re, Float64List im) {
+    for (var i = 0; i < size; i++) {
+      final j = _rev[i];
+      if (j > i) {
+        final tr = re[i];
+        re[i] = re[j];
+        re[j] = tr;
+        final ti = im[i];
+        im[i] = im[j];
+        im[j] = ti;
+      }
+    }
+    for (var len = 2; len <= size; len <<= 1) {
+      final half = len >> 1;
+      final step = size ~/ len;
+      for (var i = 0; i < size; i += len) {
+        for (var k = 0, t = 0; k < half; k++, t += step) {
+          final a = i + k;
+          final b = a + half;
+          final xr = re[b] * _cos[t] - im[b] * _sin[t];
+          final xi = re[b] * _sin[t] + im[b] * _cos[t];
+          re[b] = re[a] - xr;
+          im[b] = im[a] - xi;
+          re[a] += xr;
+          im[a] += xi;
+        }
+      }
+    }
+  }
+}
+
+/// Magnitude spectrum of [signal] every 10 ms, one row of [_kBins] per frame.
+List<Float32List> _spectrogram(Float64List signal, int window, _Fft fft) {
+  final frames = signal.length ~/ _kHop + 1;
+  final hann = Float64List(window);
+  for (var i = 0; i < window; i++) {
+    hann[i] = 0.5 - 0.5 * math.cos(2 * math.pi * i / (window - 1));
+  }
+  final out = List<Float32List>.generate(frames, (_) => Float32List(_kBins));
+  final re = Float64List(_kFft);
+  final im = Float64List(_kFft);
+
+  void fill(Float64List target, int frame) {
+    target.fillRange(0, _kFft, 0);
+    if (frame >= frames) return;
+    final start = frame * _kHop - window ~/ 2;
+    for (var i = 0; i < window; i++) {
+      final at = start + i;
+      if (at >= 0 && at < signal.length) target[i] = signal[at] * hann[i];
+    }
+  }
+
+  // Two real frames fit in one complex transform.
+  for (var f = 0; f < frames; f += 2) {
+    fill(re, f);
+    fill(im, f + 1);
+    fft.transform(re, im);
+    for (var k = 0; k < _kBins; k++) {
+      final m = (_kFft - k) % _kFft;
+      final ar = 0.5 * (re[k] + re[m]);
+      final ai = 0.5 * (im[k] - im[m]);
+      out[f][k] = math.sqrt(ar * ar + ai * ai);
+      if (f + 1 < frames) {
+        final br = 0.5 * (im[k] + im[m]);
+        final bi = 0.5 * (re[m] - re[k]);
+        out[f + 1][k] = math.sqrt(br * br + bi * bi);
+      }
+    }
   }
   return out;
 }
 
-/// Evaluates candidate 1-octave instrument clusters (re-entrant Begena bass,
-/// ascending Begena bass, and treble Kirar) across sampled onsets so each of the
-/// 5 active scale degrees maps to strictly one physical string frequency
-/// (preventing vocal octave harmonics like A3 from competing with A2).
-List<_StringCandidate> _chooseCompactInstrumentCluster(
-  Float64List signal,
-  int sampleRate,
-  KignitTemplate kignit,
-  int tonic,
-  double offsetSemitones,
-  List<_OnsetCandidate> onsets,
+/// Reads how strongly a pitch's harmonics stand out from the gaps between them.
+class _HarmonicComb {
+  _HarmonicComb(double freq) {
+    var total = 0.0;
+    for (var h = 1; h <= _kHarmonics; h++) {
+      if ((h + 0.5) * freq >= _kRate * 0.46) break;
+      final w = h == 1 ? 0.7 : 1 / math.sqrt(h);
+      _add(h * freq, w);
+      _add((h - 0.5) * freq, -0.5 * w);
+      _add((h + 0.5) * freq, -0.5 * w);
+      total += w;
+    }
+    for (var i = 0; i < _weights.length; i++) {
+      _weights[i] /= total;
+    }
+  }
+
+  final List<int> _bins = [];
+  final List<double> _weights = [];
+
+  void _add(double freq, double weight) {
+    final p = freq * _kFft / _kRate;
+    final i = p.floor();
+    _bins
+      ..add(i)
+      ..add(i + 1);
+    _weights
+      ..add(weight * (1 - (p - i)))
+      ..add(weight * (p - i));
+  }
+
+  double score(Float32List logFrame) {
+    var s = 0.0;
+    for (var i = 0; i < _bins.length; i++) {
+      s += logFrame[_bins[i]] * _weights[i];
+    }
+    return s;
+  }
+}
+
+typedef _TuningFit = ({BegenaTuning tuning, List<int> grid, double score});
+
+/// Finds the tuning and home pitch whose five strings explain the most sound.
+_TuningFit _findTuning(
+  List<Float32List> logSpec,
+  List<bool> loud,
+  List<_HarmonicComb> combs,
+  KignitMatch? hint,
 ) {
-  final clusters = <({List<_StringCandidate> cands, bool isBass})>[
-    for (final oct in const [2, 3, 4]) ...[
-      (
-        cands: _buildClusterCandidates(
-          kignit,
-          tonic,
-          offsetSemitones,
-          tonicOctave: oct,
-          wrapUpperFifthSixthDown: true,
-        ),
-        isBass: oct <= 3,
-      ),
-      (
-        cands: _buildClusterCandidates(
-          kignit,
-          tonic,
-          offsetSemitones,
-          tonicOctave: oct,
-          wrapUpperFifthSixthDown: false,
-        ),
-        isBass: oct <= 3,
-      ),
-    ],
-  ].where((entry) {
-    if (entry.cands.length != 5) return false;
-    final avgHz = entry.cands.fold<double>(0.0, (s, c) => s + c.baseFreq) / 5.0;
-    return avgHz >= 95.0 && avgHz <= 420.0;
-  }).toList();
-
-  if (clusters.isEmpty) {
-    return _buildClusterCandidates(
-      kignit,
-      tonic,
-      offsetSemitones,
-      tonicOctave: 3,
-      wrapUpperFifthSixthDown: true,
-    );
-  }
-
-  const winLen = 1024;
-  if (signal.length < winLen || onsets.isEmpty) {
-    return clusters.first.cands;
-  }
-
-  final hann = _buildHannWindow(winLen);
-  final wBuf = Float64List(winLen);
-  final sampleCount = math.min(16, onsets.length);
-  final step = math.max(1, onsets.length ~/ sampleCount);
-  final scores = List<double>.filled(clusters.length, 0.0);
-
-  for (var idx = 0; idx < onsets.length; idx += step) {
-    final start = math.min(
-      signal.length - winLen,
-      onsets[idx].sampleIndex + (sampleRate * 0.028).round(),
-    );
-    if (start < 0) continue;
-    for (var j = 0; j < winLen; j++) {
-      wBuf[j] = signal[start + j] * hann[j];
+  // The tuning does not change during a clip, so ~3000 frames are plenty.
+  final step = math.max(2, logSpec.length ~/ 3000);
+  final rows = <Float32List>[];
+  final winners = <int>[];
+  var total = 0.0;
+  for (var f = 0; f < logSpec.length; f += step) {
+    if (!loud[f]) continue;
+    final power = Float32List(_kGridSize);
+    var best = 0;
+    for (var g = 0; g < _kGridSize; g++) {
+      final v = combs[g].score(logSpec[f]);
+      power[g] = v > 0 ? v * v : 0;
+      if (power[g] > power[best]) best = g;
     }
-    for (var ci = 0; ci < clusters.length; ci++) {
-      var bestC = 0.0;
-      for (final c in clusters[ci].cands) {
-        final comb = _goertzelMag(wBuf, sampleRate, c.baseFreq) +
-            0.55 * _goertzelMag(wBuf, sampleRate, c.baseFreq * 2.0);
-        if (comb > bestC) bestC = comb;
+    total += power[best];
+    winners.add(best);
+    // Allow each string to sit 10 cents off the ideal scale.
+    final wide = Float32List(_kGridSize);
+    for (var g = 0; g < _kGridSize; g++) {
+      var v = power[g];
+      if (g > 0 && power[g - 1] > v) v = power[g - 1];
+      if (g + 1 < _kGridSize && power[g + 1] > v) v = power[g + 1];
+      wide[g] = v;
+    }
+    rows.add(wide);
+  }
+
+  final hintNotes = hint == null
+      ? null
+      : {for (final d in scaleDegrees(hint.kignit)) (hint.tonic + d) % 12};
+
+  var best = (
+    tuning: kBegenaTunings.first,
+    grid: [for (final d in kBegenaTunings.first.intervals) 60 + d * 10],
+    score: 0.0,
+  );
+  var bestRanked = double.negativeInfinity;
+  for (final tuning in kBegenaTunings) {
+    final d = tuning.intervals;
+    for (var home = 0; home + d.last * 10 < _kGridSize; home++) {
+      final a = home + d[1] * 10;
+      final b = home + d[2] * 10;
+      final c = home + d[3] * 10;
+      final e = home + d[4] * 10;
+      var sum = 0.0;
+      for (final row in rows) {
+        var m = row[home];
+        if (row[a] > m) m = row[a];
+        if (row[b] > m) m = row[b];
+        if (row[c] > m) m = row[c];
+        if (row[e] > m) m = row[e];
+        sum += m;
       }
-      scores[ci] += bestC;
-    }
-  }
-
-  // Prefer bass Begena clusters unless a treble Kirar cluster clearly dominates (>1.35x).
-  var bestBassIdx = -1;
-  var bestBassScore = -1.0;
-  var bestOverallIdx = 0;
-  var bestOverallScore = -1.0;
-  for (var ci = 0; ci < clusters.length; ci++) {
-    if (scores[ci] > bestOverallScore) {
-      bestOverallScore = scores[ci];
-      bestOverallIdx = ci;
-    }
-    final minF = clusters[ci].cands.map((c) => c.baseFreq).reduce(math.min);
-    final maxF = clusters[ci].cands.map((c) => c.baseFreq).reduce(math.max);
-    if (clusters[ci].isBass && minF >= 85.0 && maxF <= 265.0) {
-      if (scores[ci] > bestBassScore) {
-        bestBassScore = scores[ci];
-        bestBassIdx = ci;
+      final score = total > 0 ? sum / total : 0.0;
+      var ranked = score - tuning.bias;
+      // Above this the "strings" are more likely the singer's voice.
+      if (_gridMidi(home) > 46) ranked -= 0.06;
+      if (hintNotes != null) {
+        final pc = _gridMidi(home).round();
+        if (d.every((x) => hintNotes.contains((pc + x) % 12))) ranked += 0.05;
+      }
+      if (ranked > bestRanked) {
+        bestRanked = ranked;
+        best = (
+          tuning: tuning,
+          grid: [for (final x in d) home + x * 10],
+          score: score,
+        );
       }
     }
   }
 
-  if (bestBassIdx >= 0 && bestBassScore * 1.35 >= bestOverallScore) {
-    return clusters[bestBassIdx].cands;
-  }
-  return clusters[bestOverallIdx].cands;
-}
-
-/// Resolves modal rotation ambiguity (`G Tizita Major` vs `D Bati Major` sharing
-/// the same 5 notes `{D, E, G, A, B}`) by favoring Tizita when scores are close.
-KignitMatch _disambiguateBegenaMatch(List<KignitMatch> matches) {
-  if (matches.isEmpty) {
-    return KignitMatch(kignit: kignits.first, tonic: 0, score: 0);
-  }
-  final top = matches.first;
-  if (top.kignit.id == KignitId.batiMajor) {
-    final batiPcs = {
-      for (final d in scaleDegrees(top.kignit)) (top.tonic + d) % 12,
-    };
-    for (final alt in matches.skip(1).take(3)) {
-      if (alt.kignit.id == KignitId.tizitaMajor &&
-          alt.score >= top.score * 0.85) {
-        final tizitaPcs = {
-          for (final d in scaleDegrees(alt.kignit)) (alt.tonic + d) % 12,
-        };
-        if (batiPcs.length == tizitaPcs.length &&
-            batiPcs.containsAll(tizitaPcs)) {
-          return alt;
+  // Real strings are not tuned to the piano: move each to where it was heard.
+  final tuned = [
+    for (final g in best.grid)
+      () {
+        final votes = List<int>.filled(9, 0);
+        for (final w in winners) {
+          if ((w - g).abs() <= 4) votes[w - g + 4]++;
         }
+        var top = 4;
+        for (var i = 0; i < 9; i++) {
+          if (votes[i] > votes[top]) top = i;
+        }
+        return (g + top - 4).clamp(0, _kGridSize - 1);
+      }(),
+  ];
+  return (tuning: best.tuning, grid: tuned, score: best.score);
+}
+
+typedef _Note = ({int frame, int string, double confidence});
+
+/// Follows which string is ringing, frame by frame, then splits repeated plucks.
+List<_Note> _followStrings(
+  List<Float32List> logSpec,
+  List<Float32List> attackSpec,
+  List<bool> loud,
+  List<_HarmonicComb> combs,
+  List<int> stringGrid,
+  void Function(double done) onProgress,
+) {
+  const switchCost = 1.2;
+  final n = logSpec.length;
+  final scores = List<Float64List>.generate(n, (_) => Float64List(5));
+  final from = List<Uint8List>.generate(n, (_) => Uint8List(5));
+  final run = Float64List(5);
+
+  for (var f = 0; f < n; f++) {
+    var lead = 0;
+    for (var s = 1; s < 5; s++) {
+      if (run[s] > run[lead]) lead = s;
+    }
+    final jump = run[lead] - switchCost;
+    for (var s = 0; s < 5; s++) {
+      var v = double.negativeInfinity;
+      for (var o = -2; o <= 2; o++) {
+        final g = stringGrid[s] + o;
+        if (g < 0 || g >= _kGridSize) continue;
+        final x = combs[g].score(logSpec[f]);
+        if (x > v) v = x;
+      }
+      scores[f][s] = v;
+      if (run[s] >= jump) {
+        from[f][s] = s;
+      } else {
+        run[s] = jump;
+        from[f][s] = lead;
+      }
+      if (loud[f]) run[s] += v;
+    }
+    if (f % 400 == 0) onProgress(f / n);
+  }
+
+  final path = Uint8List(n);
+  var at = 0;
+  for (var s = 1; s < 5; s++) {
+    if (run[s] > run[at]) at = s;
+  }
+  for (var f = n - 1; f >= 0; f--) {
+    path[f] = at;
+    at = from[f][at];
+  }
+
+  final segments = <({int start, int end, int string})>[];
+  for (var i = 0; i < n;) {
+    var j = i;
+    var heard = 0;
+    while (j < n && path[j] == path[i]) {
+      if (loud[j]) heard++;
+      j++;
+    }
+    if (j - i >= 5 && heard * 2 > j - i) {
+      final last = segments.isEmpty ? null : segments.last;
+      if (last != null && last.string == path[i] && i - last.end < 12) {
+        segments.last = (start: last.start, end: j, string: last.string);
+      } else {
+        segments.add((start: i, end: j, string: path[i]));
+      }
+    }
+    i = j;
+  }
+
+  final notes = <_Note>[];
+  for (final seg in segments) {
+    var margin = 0.0;
+    for (var f = seg.start; f < seg.end; f++) {
+      var other = double.negativeInfinity;
+      for (var s = 0; s < 5; s++) {
+        if (s != seg.string && scores[f][s] > other) other = scores[f][s];
+      }
+      margin += scores[f][seg.string] - other;
+    }
+    margin /= seg.end - seg.start;
+    final confidence = (0.45 + margin * 0.6).clamp(0.15, 0.95);
+    notes.add((frame: seg.start, string: seg.string, confidence: confidence));
+
+    // The same string plucked again: its harmonics jump back up.
+    final freq = _midiToHz(_gridMidi(stringGrid[seg.string]));
+    final bins = [
+      for (var h = 1; h <= _kHarmonics && h * freq <= _kRate * 0.45; h++)
+        (h * freq * _kFft / _kRate).round(),
+    ];
+    final energy = Float64List(seg.end - seg.start);
+    for (var f = 0; f < energy.length; f++) {
+      var sum = 1e-6;
+      for (final b in bins) {
+        sum += attackSpec[seg.start + f][b];
+      }
+      energy[f] = math.log(sum);
+    }
+    var last = 0;
+    for (var i = 12; i < energy.length - 8;) {
+      var low = energy[i];
+      for (var k = math.max(0, i - 8); k < i; k++) {
+        if (energy[k] < low) low = energy[k];
+      }
+      var high = energy[i];
+      for (var k = 1; k < 6; k++) {
+        if (energy[i + k] > high) high = energy[i + k];
+      }
+      if (high - low > 0.6 && energy[i + 5] >= energy[i] && i - last >= 20) {
+        var hit = i;
+        var rise = double.negativeInfinity;
+        for (var k = 0; k < 6; k++) {
+          final d = energy[i + k + 1] - energy[i + k];
+          if (d > rise) {
+            rise = d;
+            hit = i + k;
+          }
+        }
+        notes.add((
+          frame: seg.start + hit,
+          string: seg.string,
+          confidence: confidence,
+        ));
+        last = hit;
+        i = hit + 20;
+      } else {
+        i++;
       }
     }
   }
-  return top;
+  return notes;
 }
 
-/// Groups chronological plucks into Begena sheet lines (`List<ExtractedStringLine>`),
-/// keeping rhythmic motifs (up to 6 plucks or `>= 0.36 s` gap) together cleanly.
+/// Groups plucks into short written phrases. Pauses are judged against the
+/// clip's own pace, because begena is played much slower than kirar.
 List<ExtractedStringLine> _groupPlucksIntoLines(
   List<ExtractedStringPluck> plucks,
 ) {
   if (plucks.isEmpty) return const [];
+  final gaps = [
+    for (var i = 1; i < plucks.length; i++)
+      plucks[i].timeSeconds - plucks[i - 1].timeSeconds,
+  ]..sort();
+  final usual = gaps.isEmpty ? 0.3 : gaps[gaps.length ~/ 2];
+  final phraseGap = math.max(0.36, usual * 1.8);
+  final lineGap = math.max(0.9, usual * 3.5);
 
   final lines = <ExtractedStringLine>[];
-  var currentLineChunks = <String>[];
-  var currentLineConfs = <double>[];
-  final buffer = StringBuffer();
-  double? prevTime;
+  var chunks = <String>[];
+  var confidences = <double>[];
+  var chunk = '';
 
-  void flushChunk() {
-    if (buffer.isEmpty) return;
-    currentLineChunks.add(buffer.toString());
-    buffer.clear();
-  }
-
-  void flushLine() {
-    flushChunk();
-    if (currentLineChunks.isEmpty) return;
-    final avgConf = currentLineConfs.isEmpty
-        ? 0.0
-        : currentLineConfs.reduce((a, b) => a + b) / currentLineConfs.length;
+  void endLine() {
+    if (chunk.isNotEmpty) chunks.add(chunk);
+    chunk = '';
+    if (chunks.isEmpty) return;
+    final avg = confidences.reduce((a, b) => a + b) / confidences.length;
     lines.add(
       ExtractedStringLine(
-        chunks: List.unmodifiable(currentLineChunks),
-        confidence: avgConf,
-        isUncertain: avgConf < 0.62,
+        chunks: List.unmodifiable(chunks),
+        confidence: avg,
+        isUncertain: avg < 0.55,
       ),
     );
-    currentLineChunks = <String>[];
-    currentLineConfs = <double>[];
+    chunks = <String>[];
+    confidences = <double>[];
   }
 
-  for (final pluck in plucks) {
-    final dt = prevTime == null ? 0.0 : (pluck.timeSeconds - prevTime);
-    if (prevTime != null) {
-      if (dt >= 0.72) {
-        flushLine();
-      } else if (dt >= 0.36 || buffer.length >= 6) {
-        flushChunk();
-        if (currentLineChunks.length >= 5) {
-          flushLine();
-        }
+  for (var i = 0; i < plucks.length; i++) {
+    if (i > 0) {
+      final gap = plucks[i].timeSeconds - plucks[i - 1].timeSeconds;
+      if (gap >= lineGap) {
+        endLine();
+      } else if (gap >= phraseGap || chunk.length >= 6) {
+        chunks.add(chunk);
+        chunk = '';
+        if (chunks.length >= 5) endLine();
       }
     }
-    buffer.write(pluck.stringNumber.toString());
-    currentLineConfs.add(pluck.confidence);
-    prevTime = pluck.timeSeconds;
+    chunk += '${plucks[i].stringNumber}';
+    confidences.add(plucks[i].confidence);
   }
-
-  flushLine();
+  endLine();
   return lines;
 }
 
-/// Extracts Begena string numbers (`1..5`) from audio PCM:
-/// 1. Preprocesses PCM (`16 kHz`, `65 Hz` 4th-order HPF, RMS normalization)
-/// 2. Identifies Kignit/tonic if not supplied (`analyzePreprocessedSync`)
-/// 3. Detects pluck onsets on the Begena fundamental band (`90-450 Hz`)
-/// 4. Scores active scale pitches with Goertzel harmonic-comb summation (`f + 2f + 3f`),
-///    suppressing subharmonics/vocal overtones and resolving `ድርብ` dyads into clean `ነጠላ` strings.
+List<List<bool>> _timelineGrid(
+  List<ExtractedStringPluck> plucks,
+  double durationSeconds,
+) {
+  const columns = 24;
+  final grid = List.generate(5, (_) => List.filled(columns, false));
+  if (durationSeconds <= 0) return grid;
+  for (final p in plucks) {
+    final col = (p.timeSeconds / durationSeconds * columns)
+        .floor()
+        .clamp(0, columns - 1);
+    grid[p.stringNumber - 1][col] = true;
+  }
+  return grid;
+}
+
+/// Extracts begena string numbers (`1..5`) from audio:
+/// 1. Finds which tuning, at which pitch, best explains the sound.
+/// 2. Follows which of its five strings is ringing.
+/// 3. Splits repeated plucks and groups the numbers into phrases.
+///
+/// [knownMatch] is the detector's guess. It is only a hint: the detector also
+/// hears the singer, and it does not know which string is the lowest.
 StringExtractionResult extractBegenaStringsSync({
   required Float32List samples,
   required int sampleRate,
@@ -483,237 +663,101 @@ StringExtractionResult extractBegenaStringsSync({
   void Function(String stage, int pct)? onProgress,
 }) {
   onProgress?.call('separating', 12);
-  final preprocessed = preprocessAudioForAnalysis(
-    samples,
-    sampleRate,
-    targetSampleRate: analysisSampleRate,
-  );
-  final durationSeconds = preprocessed.length / analysisSampleRate;
+  final signal = resampleLinearWithAntiAlias(samples, sampleRate, _kRate);
+  final durationSeconds = signal.length / _kRate;
+  applyHighPassFilter(signal, _kRate, cutoffHz: 40.0);
+  normalizeRmsAndSoftClip(signal);
+  onProgress?.call('separating', 18);
 
-  if (preprocessed.length < 2048) {
-    final fallbackMatch = knownMatch ??
-        KignitMatch(
-          kignit: kignits.first,
-          tonic: 0,
-          score: 0,
-        );
+  final level = computeBufferRms(signal, 0, signal.length);
+  if (signal.length < _kPitchWindow || level < 0.002) {
     onProgress?.call('building', 100);
     return StringExtractionResult(
-      kignitMatch: fallbackMatch,
+      tuning: kBegenaTunings.first,
+      homePitchClass: 0,
       plucks: const [],
       lines: const [],
-      timelineGrid: List.generate(5, (_) => List.filled(24, false)),
+      timelineGrid: _timelineGrid(const [], 0),
       overallConfidence: 0,
       durationSeconds: durationSeconds,
       ordering: ordering,
     );
   }
 
-  onProgress?.call('separating', 18);
-  late final KignitMatch resolvedMatch;
-  var tuningOffset = 0.0;
-  if (knownMatch != null) {
-    resolvedMatch = knownMatch;
-    final res = analyzePreprocessedSync(preprocessed);
-    tuningOffset = res.tuningOffsetSemitones;
-  } else {
-    final res = analyzePreprocessedSync(
-      preprocessed,
-      onProgress: (subPct) {
-        onProgress?.call(
-          'separating',
-          18 + ((subPct * 18) ~/ 100),
-        );
-      },
-    );
-    resolvedMatch = _disambiguateBegenaMatch(res.matches);
-    tuningOffset = res.tuningOffsetSemitones;
-  }
-
-  final onsetBand = _applyBegenaOnsetBand(preprocessed, analysisSampleRate);
+  final fft = _Fft(_kFft);
+  final spec = _spectrogram(signal, _kPitchWindow, fft);
+  final attackSpec = _spectrogram(signal, _kAttackWindow, fft);
   onProgress?.call('separating', 40);
 
-  onProgress?.call('detecting', 45);
-  var onsets = _detectPluckOnsets(onsetBand, analysisSampleRate);
-  const maxOnsets = 260;
-  if (onsets.length > maxOnsets) {
-    final step = onsets.length / maxOnsets;
-    onsets = [
-      for (var i = 0; i < maxOnsets; i++)
-        onsets[(i * step).floor().clamp(0, onsets.length - 1)],
-    ];
+  // Skip silence, then compress so quiet harmonics count too.
+  final frameLevel = Float64List(spec.length);
+  var peak = 0.0;
+  for (var f = 0; f < spec.length; f++) {
+    var sum = 0.0;
+    for (final v in spec[f]) {
+      sum += v * v;
+      if (v > peak) peak = v;
+    }
+    frameLevel[f] = math.sqrt(sum);
+  }
+  final sorted = Float64List.fromList(frameLevel)..sort();
+  final gate = sorted[(sorted.length * 0.95).floor()] * 0.08;
+  final loud = [for (final v in frameLevel) v > gate];
+  final floor = peak * 1e-3;
+  for (final row in spec) {
+    for (var k = 0; k < row.length; k++) {
+      row[k] = math.log(row[k] + floor);
+    }
   }
 
-  final candidates = _chooseCompactInstrumentCluster(
-    preprocessed,
-    analysisSampleRate,
-    resolvedMatch.kignit,
-    resolvedMatch.tonic,
-    tuningOffset,
-    onsets,
+  onProgress?.call('detecting', 45);
+  final combs = [
+    for (var g = 0; g < _kGridSize; g++) _HarmonicComb(_midiToHz(_gridMidi(g))),
+  ];
+  final fit = _findTuning(spec, loud, combs, knownMatch);
+  onProgress?.call('detecting', 65);
+
+  final notes = _followStrings(
+    spec,
+    attackSpec,
+    loud,
+    combs,
+    fit.grid,
+    (done) => onProgress?.call('detecting', 65 + (done * 23).round()),
   );
 
-  const winLen = 1024;
-  final hann = _buildHannWindow(winLen);
-  final wBuf = Float64List(winLen);
-  final plucks = <ExtractedStringPluck>[];
-  var lastProgressPct = 45;
-
-  int? prevString;
-  double prevTime = -1.0;
-  double prevRms = 0.0;
-
-  for (var idx = 0; idx < onsets.length; idx++) {
-    final onset = onsets[idx];
-    final start = math.min(
-      preprocessed.length - winLen,
-      onset.sampleIndex + (analysisSampleRate * 0.028).round(),
-    );
-    if (start < 0 || start + winLen > preprocessed.length) continue;
-
-    for (var k = 0; k < winLen; k++) {
-      wBuf[k] = preprocessed[start + k] * hann[k];
-    }
-
-    // Best harmonic-comb score per scale degree (0..4) across +/-18 cents.
-    final degreeBest = List.generate(
-      5,
-      (d) => (score: 0.0, freq: 0.0, pitchClass: 0),
-    );
-
-    for (final cand in candidates) {
-      var bestComb = 0.0;
-      var bestFreq = cand.baseFreq;
-      for (final cents in const [-18.0, 0.0, 18.0]) {
-        final f = cand.baseFreq * math.pow(2.0, cents / 1200.0);
-        // Include 2f/3f harmonics because Begena's buzzing bridge concentrates energy in harmonics.
-        final comb = _goertzelMag(wBuf, analysisSampleRate, f) +
-            0.65 * _goertzelMag(wBuf, analysisSampleRate, f * 2.0) +
-            0.35 * _goertzelMag(wBuf, analysisSampleRate, f * 3.0);
-        if (comb > bestComb) {
-          bestComb = comb;
-          bestFreq = f;
-        }
-      }
-      if (bestComb > degreeBest[cand.degIndex].score) {
-        degreeBest[cand.degIndex] = (
-          score: bestComb,
-          freq: bestFreq,
-          pitchClass: cand.pitchClass,
-        );
-      }
-    }
-
-    // Rank top-2 degrees to detect ድርብ (dyads) and isolate primary ነጠላ string.
-    var top1Idx = 0;
-    var top2Idx = 1;
-    if (degreeBest[1].score > degreeBest[0].score) {
-      top1Idx = 1;
-      top2Idx = 0;
-    }
-    for (var d = 2; d < 5; d++) {
-      if (degreeBest[d].score > degreeBest[top1Idx].score) {
-        top2Idx = top1Idx;
-        top1Idx = d;
-      } else if (degreeBest[d].score > degreeBest[top2Idx].score) {
-        top2Idx = d;
-      }
-    }
-
-    final top1 = degreeBest[top1Idx];
-    final top2 = degreeBest[top2Idx];
-    if (top1.score <= 0) continue;
-
-    final str1 = _mapDegreeIndexToString(top1Idx, ordering);
-    final str2 = _mapDegreeIndexToString(top2Idx, ordering);
-    final isDirib = top2.score >= top1.score * 0.80 && str1 != str2;
-
-    final timeSec = onset.sampleIndex / analysisSampleRate;
-
-    // Suppress ringing wobble bounce (< 220 ms) on identical sustained note unless crisp re-pluck.
-    if (prevString == str1 &&
-        (timeSec - prevTime) < 0.22 &&
-        onset.rms < prevRms * 1.15) {
-      continue;
-    }
-
-    // In a balanced ድርብ dyad, if top1 merely carries over a drone from the prior pluck
-    // while top2 introduces a distinct melodic move, prefer the active melodic string (ነጠላ).
-    var chosenDeg = top1Idx;
-    var chosenStr = str1;
-    if (isDirib &&
-        top2.score >= top1.score * 0.86 &&
-        str1 == prevString &&
-        str2 != prevString) {
-      chosenDeg = top2Idx;
-      chosenStr = str2;
-    }
-
-    final chosen = degreeBest[chosenDeg];
-    final totalEnergy = degreeBest.fold<double>(0.0, (s, d) => s + d.score);
-    final isolation = totalEnergy > 0
-        ? (chosen.score / totalEnergy).clamp(0.2, 1.0)
-        : 0.5;
-    final margin = isDirib
-        ? 0.72
-        : ((top1.score - top2.score) / math.max(1e-6, top1.score)).clamp(0.0, 1.0);
-    final conf = (isolation * 0.65 + margin * 0.35 + 0.30).clamp(0.15, 0.99);
-
-    plucks.add(
-      ExtractedStringPluck(
-        timeSeconds: timeSec,
-        freq: chosen.freq,
-        pitchClass: chosen.pitchClass,
-        stringNumber: chosenStr,
-        confidence: conf,
-        isDirib: isDirib,
-      ),
-    );
-    prevString = chosenStr;
-    prevTime = timeSec;
-    prevRms = onset.rms;
-
-    if (onProgress != null && onsets.isNotEmpty) {
-      final pct = (45 + (((idx + 1) / onsets.length) * 43).round()).clamp(45, 88);
-      if (pct >= lastProgressPct + 3 || idx + 1 == onsets.length) {
-        lastProgressPct = pct;
-        onProgress('detecting', pct);
-      }
-    }
-  }
-
   onProgress?.call('building', 92);
-  final lines = _groupPlucksIntoLines(plucks);
-
-  const colCount = 24;
-  final grid = List.generate(5, (_) => List.filled(colCount, false));
-  if (durationSeconds > 0) {
-    for (final pluck in plucks) {
-      final bucket = ((pluck.timeSeconds / durationSeconds) * colCount)
-          .floor()
-          .clamp(0, colCount - 1);
-      grid[pluck.stringNumber - 1][bucket] = true;
-    }
+  // Name the home note after the whole tuning, not one string that may be off.
+  var home = 0.0;
+  for (var s = 0; s < 5; s++) {
+    home += (_gridMidi(fit.grid[s]) - fit.tuning.intervals[s]) / 5;
   }
+  final homePitchClass = home.round() % 12;
 
-  final avgConfidence = plucks.isEmpty
-      ? 0
-      : ((plucks.fold<double>(0.0, (s, p) => s + p.confidence) /
-                  plucks.length) *
-              100)
-          .round()
-          .clamp(0, 99);
+  final plucks = [
+    for (final n in notes)
+      ExtractedStringPluck(
+        timeSeconds: n.frame * _kHop / _kRate,
+        freq: _midiToHz(_gridMidi(fit.grid[n.string])),
+        pitchClass: (homePitchClass + fit.tuning.intervals[n.string]) % 12,
+        stringNumber: _mapDegreeIndexToString(n.string, ordering),
+        confidence: n.confidence,
+      ),
+  ];
 
-  onProgress?.call('building', 100);
-  return StringExtractionResult(
-    kignitMatch: resolvedMatch,
+  final result = StringExtractionResult(
+    tuning: fit.tuning,
+    homePitchClass: homePitchClass,
     plucks: plucks,
-    lines: lines,
-    timelineGrid: grid,
-    overallConfidence: avgConfidence,
+    lines: _groupPlucksIntoLines(plucks),
+    timelineGrid: _timelineGrid(plucks, durationSeconds),
+    overallConfidence:
+        plucks.isEmpty ? 0 : (fit.score * 100 - 5).round().clamp(0, 95),
     durationSeconds: durationSeconds,
     ordering: ordering,
   );
+  onProgress?.call('building', 100);
+  return result;
 }
 
 class _ExtractIsolateRequest {
@@ -751,7 +795,8 @@ void _extractIsolateEntry(_ExtractIsolateRequest req) {
 
   req.sendPort.send({
     'done': true,
-    'kignitMatch': result.kignitMatch.toJson(),
+    'tuningIndex': kBegenaTunings.indexOf(result.tuning),
+    'homePitchClass': result.homePitchClass,
     'overallConfidence': result.overallConfidence,
     'durationSeconds': result.durationSeconds,
     'orderingIndex': result.ordering.index,
@@ -764,7 +809,6 @@ void _extractIsolateEntry(_ExtractIsolateRequest req) {
             'pitchClass': p.pitchClass,
             'stringNumber': p.stringNumber,
             'confidence': p.confidence,
-            'isDirib': p.isDirib,
           },
         )
         .toList(),
@@ -804,9 +848,6 @@ Future<StringExtractionResult> extractBegenaStringsInIsolate({
   final sub = receivePort.listen((msg) {
     if (msg is Map) {
       if (msg['done'] == true) {
-        final match = KignitMatch.fromJson(
-          Map<String, dynamic>.from(msg['kignitMatch'] as Map),
-        );
         final grid = (msg['timelineGrid'] as List)
             .map((row) => (row as List).map((b) => b as bool).toList())
             .toList();
@@ -819,7 +860,6 @@ Future<StringExtractionResult> extractBegenaStringsInIsolate({
                 pitchClass: (m['pitchClass'] as num).toInt(),
                 stringNumber: (m['stringNumber'] as num).toInt(),
                 confidence: (m['confidence'] as num).toDouble(),
-                isDirib: m['isDirib'] == true,
               );
             })
             .toList();
@@ -837,7 +877,8 @@ Future<StringExtractionResult> extractBegenaStringsInIsolate({
         if (!completer.isCompleted) {
           completer.complete(
             StringExtractionResult(
-              kignitMatch: match,
+              tuning: kBegenaTunings[(msg['tuningIndex'] as num).toInt()],
+              homePitchClass: (msg['homePitchClass'] as num).toInt(),
               plucks: plucks,
               lines: lines,
               timelineGrid: grid,

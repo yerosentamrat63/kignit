@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/history_store.dart';
 import '../l10n/app_strings.dart';
 import '../theme/kignit_theme.dart';
+import '../widgets/kignit_dialogs.dart';
 import '../widgets/kignit_header.dart';
 import '../widgets/match_result_card.dart';
 
@@ -64,6 +65,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final m = (seconds ~/ 60).toString();
     final s = (seconds % 60).floor().toString().padLeft(2, '0');
     return '$m:$s';
+  }
+
+  Future<void> _confirmClearAll() async {
+    final s = widget.strings;
+    final ok = await confirmDelete(
+      context,
+      strings: s,
+      title: s.clearHistoryTitle,
+      body: s.clearHistoryBody,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _expandedId = null);
+    await widget.historyStore.clearAll();
   }
 
   @override
@@ -172,10 +186,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 key: widget.clearKey,
                 height: 44,
                 child: OutlinedButton(
-                  onPressed: () {
-                    setState(() => _expandedId = null);
-                    widget.historyStore.clearAll();
-                  },
+                  onPressed: _confirmClearAll,
                   style: OutlinedButton.styleFrom(
                     backgroundColor: c.dangerBg,
                     foregroundColor: c.dangerFg,

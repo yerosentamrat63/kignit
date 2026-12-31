@@ -27,6 +27,7 @@ import 'theme/kignit_theme.dart';
 import 'widgets/coach_mark_overlay.dart';
 import 'widgets/floating_dock.dart';
 import 'widgets/grain_overlay.dart';
+import 'widgets/strings_scope.dart';
 import 'widgets/update_banner.dart';
 
 Future<void> main() async {
@@ -91,6 +92,8 @@ class KignitApp extends StatelessWidget {
           theme: lightTheme,
           darkTheme: darkTheme,
           themeMode: settingsStore.themeMode,
+          builder: (_, child) =>
+              StringsScope(strings: strings, child: child!),
           home: settingsStore.onboardingSeen
               ? KignitHomeShell(
                   settingsStore: settingsStore,

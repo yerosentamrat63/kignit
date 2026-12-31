@@ -214,11 +214,11 @@ class _DetectorScreenState extends State<DetectorScreen> {
   }
 
   Future<void> _pickAndLoadFile() async {
+    // Keep what is on screen until a new file is really chosen.
+    final previous =
+        _status == DetectorStatus.error ? DetectorStatus.idle : _status;
     setState(() {
       _error = null;
-      _matches = [];
-      _pendingEntry = null;
-      _savedFlash = false;
       _status = DetectorStatus.loading;
     });
 
@@ -227,9 +227,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
       if (!mounted) return;
       if (decoded == null) {
         setState(() {
-          _status = _matches.isNotEmpty
-              ? DetectorStatus.done
-              : DetectorStatus.idle;
+          _status = previous;
         });
         return;
       }
@@ -243,6 +241,9 @@ class _DetectorScreenState extends State<DetectorScreen> {
       final peaks = computeWaveformPeaks(decoded.samples, 140);
 
       setState(() {
+        _matches = [];
+        _pendingEntry = null;
+        _savedFlash = false;
         _loadedAudio = decoded;
         _waveformPeaks = peaks;
         _segmentStart = 0.0;
@@ -255,6 +256,9 @@ class _DetectorScreenState extends State<DetectorScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        _matches = [];
+        _pendingEntry = null;
+        _savedFlash = false;
         _error = e.toString().replaceFirst('Exception: ', '');
         _status = DetectorStatus.error;
       });

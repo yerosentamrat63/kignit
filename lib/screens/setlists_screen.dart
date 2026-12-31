@@ -6,6 +6,7 @@ import '../services/analytics_service.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/begena_badges.dart';
 import '../widgets/grain_overlay.dart';
+import '../widgets/strings_scope.dart';
 import 'song_detail_screen.dart';
 
 class SetlistsScreen extends StatefulWidget {
@@ -43,7 +44,7 @@ class _SetlistsScreenState extends State<SetlistsScreen> {
       listenable: widget.libraryStore,
       builder: (context, _) {
         final c = context.kignit;
-        final s = widget.strings;
+        final s = StringsScope.of(context, widget.strings);
         final setlists = widget.libraryStore.setlists;
         final savedSongs = widget.libraryStore.savedSongs;
 
@@ -508,7 +509,7 @@ class SetlistDetailScreen extends StatelessWidget {
       listenable: libraryStore,
       builder: (context, _) {
         final c = context.kignit;
-        final s = strings;
+        final s = StringsScope.of(context, strings);
         final sl = libraryStore.setlists
             .cast<BegenaSetlist?>()
             .firstWhere((x) => x?.id == setlistId, orElse: () => null);

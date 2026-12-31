@@ -474,15 +474,15 @@ class _TunerScreenState extends State<TunerScreen>
                         child: Padding(
                           padding: EdgeInsets.only(right: i < 4 ? 6 : 0),
                           child: _BegenaStringTile(
-                            stringNumber: i + 1,
-                            noteName: names[songKignitMeta.intervals[i] % 12],
+                            stringNumber: song!.stringNotes == null
+                                ? i + 1
+                                : kBegenaStringOrder[i],
+                            noteName: names[song.tuningNotes[i]],
                             isSelected: _selectedStringIdx == i,
                             isDetectedMatch: _active &&
-                                _pitchClass ==
-                                    (songKignitMeta.intervals[i] % 12),
+                                _pitchClass == song.tuningNotes[i],
                             isInTune: inTune &&
-                                _pitchClass ==
-                                    (songKignitMeta.intervals[i] % 12),
+                                _pitchClass == song.tuningNotes[i],
                             onTap: () => setState(() {
                               _selectedStringIdx =
                                   _selectedStringIdx == i ? null : i;

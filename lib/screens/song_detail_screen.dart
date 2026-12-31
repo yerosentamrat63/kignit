@@ -6,6 +6,8 @@ import '../services/analytics_service.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/begena_badges.dart';
 import '../widgets/grain_overlay.dart';
+import '../widgets/kignit_dialogs.dart';
+import '../widgets/strings_scope.dart';
 
 class SongDetailScreen extends StatelessWidget {
   const SongDetailScreen({
@@ -27,7 +29,7 @@ class SongDetailScreen extends StatelessWidget {
       listenable: libraryStore,
       builder: (context, _) {
         final c = context.kignit;
-        final s = strings;
+        final s = StringsScope.of(context, strings);
         final song = libraryStore.songById(songId);
         if (song == null) {
           return Scaffold(
@@ -45,7 +47,7 @@ class SongDetailScreen extends StatelessWidget {
 
         final isSaved = libraryStore.isSaved(song.id);
         final meta = kignitMetaOf(song.kignit);
-        final noteNames = meta.intervals
+        final noteNames = song.tuningNotes
             .map((i) => s.pitchNames[i % 12])
             .join(' ');
 
@@ -73,6 +75,20 @@ class SongDetailScreen extends StatelessWidget {
                       ),
                       Row(
                         children: [
+                          if (song.isCustom) ...[
+                            KignitCircleBtn(
+                              icon: Icons.edit_outlined,
+                              semanticLabel: s.renameSongLabel,
+                              onTap: () => _renameSong(context, song, s),
+                            ),
+                            const SizedBox(width: 8),
+                            KignitCircleBtn(
+                              icon: Icons.delete_outline_rounded,
+                              semanticLabel: s.deleteBtn,
+                              onTap: () => _deleteSong(context, song, s),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           KignitCircleBtn(
                             icon: isSaved
                                 ? Icons.bookmark_rounded
@@ -342,6 +358,31 @@ class SongDetailScreen extends StatelessWidget {
   static bool _isRefrainLine(String line) {
     final t = line.trim();
     return t.startsWith('አዝ') || t.endsWith('/2/') || t.endsWith('(2x)');
+  }
+
+  Future<void> _renameSong(
+    BuildContext context,
+    BegenaSong song,
+    AppStrings s,
+  ) async {
+    final name = await askSongName(context, strings: s, initial: song.title);
+    if (name != null) await libraryStore.renameCustomSong(song.id, name);
+  }
+
+  Future<void> _deleteSong(
+    BuildContext context,
+    BegenaSong song,
+    AppStrings s,
+  ) async {
+    final ok = await confirmDelete(
+      context,
+      strings: s,
+      title: s.deleteSongTitle,
+      body: s.deleteSongBody,
+    );
+    if (!ok || !context.mounted) return;
+    Navigator.of(context).pop();
+    await libraryStore.deleteCustomSong(song.id);
   }
 
   Future<void> _openAddToSetlistSheet(
