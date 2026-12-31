@@ -448,52 +448,74 @@ class AppStrings {
       isAmharic ? 'ቅኝቶቹን ያዳምጡ' : 'Listen to the kignits';
   String get earToneSection => isAmharic ? 'ድምፁን ይለዩ' : 'Name the tone';
   String get earToneSectionBody => isAmharic
-      ? 'መነሻው ድምፅ ይሰማል፣ ከዚያ ሌላ ድምፅ። የትኛው ነው?'
-      : 'You hear the home tone, then another. Which one is it?';
+      ? 'ሁለት ድምፆች ይሰማሉ። የመጀመሪያው ሁልጊዜ ዶ ነው። ሁለተኛው የትኛው እንደሆነ ይምረጡ።'
+      : 'You hear two tones. The first is always C. Pick which tone the second one was.';
   String get earKignitSection => isAmharic ? 'ቅኝቱን ይለዩ' : 'Name the kignit';
   String get earKignitSectionBody => isAmharic
-      ? 'አጭር ዜማ ይሰማል። በየትኛው ቅኝት ነው?'
-      : 'You hear a short melody. Which kignit is it in?';
+      ? 'አጭር ዜማ ይሰማል። ዜማው በየትኛው ቅኝት እንደተጫወተ ይምረጡ።'
+      : 'You hear a short melody. Pick which kignit it was played in.';
   String get earBest => isAmharic ? 'ምርጥ' : 'Best';
 
+  int _earLevel(EarLesson lesson) =>
+      earLessons.where((l) => l.kind == lesson.kind).toList().indexOf(lesson) +
+      1;
+
+  /// Says how many answers there are to pick from, e.g. "Level 1 · 3 tones".
   String earLessonTitle(EarLesson lesson) {
+    final level =
+        isAmharic ? 'ደረጃ ${_earLevel(lesson)}' : 'Level ${_earLevel(lesson)}';
+    final n = lesson.optionCount;
     if (lesson.kind == LessonKind.kignit) {
-      return switch (lesson.optionCount) {
-        2 => isAmharic ? 'ሁለት ቅኝቶች' : 'Two kignits',
-        4 => isAmharic ? 'አራት ቅኝቶች' : 'Four kignits',
-        _ => isAmharic ? 'ሁሉም ስድስቱ' : 'All six',
-      };
+      return isAmharic ? '$level · $n ቅኝቶች' : '$level · $n kignits';
     }
-    final name = kignitById(lesson.toneScale!).localizedName(isAmharic);
-    if (lesson.optionCount == 3) {
-      return isAmharic ? '$name · 3 ድምፆች' : '$name · 3 tones';
-    }
-    return name;
+    if (n < 5) return isAmharic ? '$level · $n ድምፆች' : '$level · $n tones';
+    final scale = kignitById(lesson.toneScale!).localizedName(isAmharic);
+    return isAmharic ? '$level · የ$scale ድምፆች' : '$level · $scale tones';
   }
 
+  /// Lists the possible answers, e.g. "Choose C, E or G".
   String earLessonSubtitle(EarLesson lesson) {
+    final List<String> options;
     if (lesson.kind == LessonKind.kignit) {
-      if (lesson.optionCount == KignitId.values.length) {
-        return isAmharic ? 'ደቂቆቹንም ይጨምራል' : 'Adds the minor versions';
-      }
-      return lesson.choices
-          .map((id) => kignitById(id).localizedName(isAmharic))
-          .join(isAmharic ? '፣ ' : ', ');
+      options = [
+        for (final id in lesson.choices) kignitById(id).localizedName(isAmharic),
+      ];
+    } else {
+      final scale = kignitById(lesson.toneScale!);
+      options = [
+        for (final step in lesson.steps) pitchNames[stepOffset(scale, step) % 12],
+      ];
     }
-    final scale = kignitById(lesson.toneScale!);
-    return lesson.steps
-        .map((step) => pitchNames[stepOffset(scale, step) % 12])
-        .join('  ');
+    final first =
+        options.sublist(0, options.length - 1).join(isAmharic ? '፣ ' : ', ');
+    return isAmharic
+        ? 'ምርጫዎች፦ $first ወይም ${options.last}'
+        : 'Choose $first or ${options.last}';
   }
 
-  String get earPitchLabel => isAmharic ? 'የድምፅ ከፍታ' : 'Pitch';
+  String earQuizTitle(EarLesson lesson) {
+    final section =
+        lesson.kind == LessonKind.tone ? earToneSection : earKignitSection;
+    final level = _earLevel(lesson);
+    return isAmharic ? '$section · ደረጃ $level' : '$section · Level $level';
+  }
+
+  String get earPlayScale => isAmharic ? 'ቅኝቱን አጫውት' : 'Play scale';
+  String get earSoundLabel => isAmharic ? 'መሣሪያ' : 'Sound';
+  String earInstrumentName(Instrument instrument) => switch (instrument) {
+        Instrument.kirar => isAmharic ? 'ክራር' : 'Kirar',
+        Instrument.begena => isAmharic ? 'በገና' : 'Begena',
+      };
+  String get earSoundCredit => isAmharic
+      ? 'የበገና ድምፅ፦ ከእውነተኛ ቅጂ (Temambiru, Wikimedia Commons, CC BY-SA 3.0፣ ተስተካክሏል)። የክራር ድምፅ በኮምፒውተር የተሠራ ነው።'
+      : 'Begena: real recording by Temambiru, Wikimedia Commons, CC BY-SA 3.0, edited. Kirar: computer-made sound.';
+  String get earPitchLabel => isAmharic ? 'ከፍታ' : 'Pitch';
   String earPitchName(TonePitch pitch) => switch (pitch) {
         TonePitch.low => isAmharic ? 'ዝቅተኛ' : 'Low',
         TonePitch.medium => isAmharic ? 'መካከለኛ' : 'Medium',
         TonePitch.high => isAmharic ? 'ከፍተኛ' : 'High',
       };
 
-  String get earPlayScale => isAmharic ? 'ቅኝቱን አጫውት' : 'Play scale';
   String get earPlayPhrase => isAmharic ? 'ዜማ አጫውት' : 'Play melody';
   String get earTapTones =>
       isAmharic ? 'ድምፁን ለመስማት ይንኩ' : 'Tap a tone to hear it';

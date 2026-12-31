@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kignit/core/begena_sampler.dart';
 import 'package:kignit/core/ear_training.dart';
 import 'package:kignit/core/pitch.dart';
 import 'package:kignit/core/pluck_synth.dart';
@@ -14,11 +16,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeTonePlayer implements TonePlayer {
   final List<List<PluckedNote>> played = [];
+  final List<Instrument> instruments = [];
   bool audible = true;
 
   @override
-  Future<bool> play(List<PluckedNote> notes) async {
+  Future<bool> play(List<PluckedNote> notes, Instrument instrument) async {
     played.add(notes);
+    instruments.add(instrument);
     return audible;
   }
 
@@ -60,6 +64,69 @@ void main() {
       expect(peak, inInclusiveRange(20000, 32767));
       expect(pcm.last.abs(), lessThan(50));
     });
+  });
+
+  group('recorded begena', () {
+    final samples = [
+      for (final f in begenaSampleFiles.entries)
+        StringSample.fromWav(
+            f.value, ByteData.sublistView(File(f.key).readAsBytesSync())),
+    ];
+
+    test('every note used in lessons is in tune and clearly heard', () {
+      for (var midi = 31; midi <= 64; midi++) {
+        final pcm = renderSamples([PluckedNote(midi.toDouble(), 0)], samples);
+        final yin = yinDetect(_window(pcm, 0.2), kSynthSampleRate,
+            minFreq: 40, maxFreq: 500)!;
+        final cents =
+            1200 * math.log(yin.freq / midiToHz(midi.toDouble())) / math.ln2;
+        expect(cents.abs(), lessThan(15),
+            reason: 'midi $midi heard as ${yin.freq} Hz');
+      }
+    });
+
+    test('a whole scale plays without clipping and ends silently', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = EarProgressStore();
+      await store.setInstrument(Instrument.begena);
+      final pcm = renderSamples(
+          store.voiced(playSteps(kignits.first, kScaleUpDown, 60)), samples);
+      final peak = pcm.map((v) => v.abs()).reduce(math.max);
+      expect(peak, inInclusiveRange(20000, 32767));
+      expect(pcm.last.abs(), lessThan(200));
+    });
+  });
+
+  test('each lesson says exactly what can be chosen', () {
+    final en = AppStrings.of(false);
+    expect([for (final l in earLessons) en.earLessonTitle(l)], [
+      'Level 1 · 3 tones',
+      'Level 2 · Tizita (Major) tones',
+      'Level 3 · Ambassel tones',
+      'Level 4 · Anchihoye tones',
+      'Level 1 · 2 kignits',
+      'Level 2 · 4 kignits',
+      'Level 3 · 6 kignits',
+    ]);
+    expect(en.earLessonSubtitle(earLessons[0]), 'Choose C, E or G');
+    expect(en.earLessonSubtitle(earLessons[4]),
+        'Choose Tizita (Major) or Anchihoye');
+  });
+
+  test('instrument is remembered, with its own pitch', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = EarProgressStore();
+    await store.load();
+    expect(store.instrument, Instrument.kirar);
+    await store.setPitch(TonePitch.high);
+    await store.setInstrument(Instrument.begena);
+    expect(store.pitch, TonePitch.low);
+    expect(store.voiced(const [PluckedNote(60, 0)]).single.midi, 36);
+    final reopened = EarProgressStore();
+    await reopened.load();
+    expect(reopened.instrument, Instrument.begena);
+    await reopened.setInstrument(Instrument.kirar);
+    expect(reopened.pitch, TonePitch.high);
   });
 
   group('lessons', () {
@@ -112,7 +179,7 @@ void main() {
     await store.load();
     expect(store.pitch, TonePitch.medium);
     await store.setPitch(TonePitch.high);
-    final moved = store.atChosenPitch(const [PluckedNote(64, 1.5)]).single;
+    final moved = store.voiced(const [PluckedNote(64, 1.5)]).single;
     expect(moved.midi, 88);
     expect(moved.startSeconds, 1.5);
     final reopened = EarProgressStore();
@@ -183,6 +250,12 @@ void main() {
       expect(player.played, hasLength(2));
       expect(player.played.last.first.midi, 84);
       expect(find.textContaining('Correct!'), findsNothing);
+
+      await tester.tap(find.text('Begena'));
+      await tester.pump();
+      expect(player.instruments.last, Instrument.begena);
+      expect(player.played.last.first.midi, 36);
+      expect(find.text('Medium'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

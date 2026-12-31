@@ -23,7 +23,8 @@ mixin EarPlayback<T extends StatefulWidget> on State<T>
   final List<Timer> _timers = [];
   int _playId = 0;
 
-  Future<void> playNotes(List<PluckedNote> notes) async {
+  Future<void> playNotes(List<PluckedNote> written) async {
+    final notes = earStore.voiced(written);
     final id = ++_playId;
     _cancelTimers();
     setState(() {
@@ -32,7 +33,7 @@ mixin EarPlayback<T extends StatefulWidget> on State<T>
     });
     var audible = false;
     try {
-      audible = await tonePlayer.play(earStore.atChosenPitch(notes));
+      audible = await tonePlayer.play(notes, earStore.instrument);
     } catch (e) {
       debugPrint('Playback failed: $e');
     }
@@ -155,9 +156,9 @@ class EarPage extends StatelessWidget {
   }
 }
 
-/// Low / Medium / High choice for every tone the app plays.
-class TonePitchPicker extends StatelessWidget {
-  const TonePitchPicker({
+/// Which instrument plays the tones, and how high.
+class SoundPicker extends StatelessWidget {
+  const SoundPicker({
     super.key,
     required this.strings,
     required this.store,
@@ -167,52 +168,95 @@ class TonePitchPicker extends StatelessWidget {
   final AppStrings strings;
   final EarProgressStore store;
 
-  /// Called after a change, to play something at the new pitch.
+  /// Called after a change, to play something with the new sound.
   final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.kignit;
     return ListenableBuilder(
       listenable: store,
-      builder: (context, _) => Row(
+      builder: (context, _) => Column(
         children: [
-          Text(
-            strings.earPitchLabel,
+          _ChoiceRow(
+            label: strings.earSoundLabel,
+            choices: {
+              for (final i in Instrument.values) i: strings.earInstrumentName(i),
+            },
+            selected: store.instrument,
+            onSelected: (i) {
+              store.setInstrument(i);
+              onChanged();
+            },
+          ),
+          const SizedBox(height: 8),
+          _ChoiceRow(
+            label: strings.earPitchLabel,
+            choices: {
+              for (final p in pitchChoices[store.instrument]!.keys)
+                p: strings.earPitchName(p),
+            },
+            selected: store.pitch,
+            onSelected: (p) {
+              store.setPitch(p);
+              onChanged();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChoiceRow<T> extends StatelessWidget {
+  const _ChoiceRow({
+    required this.label,
+    required this.choices,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final Map<T, String> choices;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.kignit;
+    return Row(
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(
+            label,
             style: KignitTheme.mono(fontSize: 12, color: c.mute),
           ),
-          const SizedBox(width: 12),
-          for (final p in TonePitch.values)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Semantics(
-                  button: true,
-                  selected: p == store.pitch,
-                  child: Material(
-                    color: p == store.pitch ? c.acc : c.chip,
-                    shape: StadiumBorder(
-                      side: BorderSide(color: c.chipBorder),
-                    ),
-                    child: InkWell(
-                      customBorder: const StadiumBorder(),
-                      onTap: () {
-                        store.setPitch(p);
-                        onChanged();
-                      },
-                      child: Container(
-                        height: 44,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            strings.earPitchName(p),
-                            style: KignitTheme.display(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: p == store.pitch ? c.onAcc : c.ink,
-                            ),
+        ),
+        for (final MapEntry(key: value, value: name) in choices.entries)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Semantics(
+                button: true,
+                selected: value == selected,
+                child: Material(
+                  color: value == selected ? c.acc : c.chip,
+                  shape: StadiumBorder(side: BorderSide(color: c.chipBorder)),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => onSelected(value),
+                    child: Container(
+                      height: 44,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          name,
+                          style: KignitTheme.display(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: value == selected ? c.onAcc : c.ink,
                           ),
                         ),
                       ),
@@ -221,8 +265,8 @@ class TonePitchPicker extends StatelessWidget {
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

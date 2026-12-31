@@ -24,13 +24,17 @@ Int16List renderPlucks(List<PluckedNote> notes) {
   for (final n in notes) {
     _addPluck(mix, n);
   }
+  return toPcm16(mix);
+}
 
+/// Levels [mix] so its loudest point is just below the limit.
+Int16List toPcm16(Float64List mix) {
   var peak = 1e-9;
   for (final v in mix) {
     peak = math.max(peak, v.abs());
   }
-  final out = Int16List(total);
-  for (var i = 0; i < total; i++) {
+  final out = Int16List(mix.length);
+  for (var i = 0; i < mix.length; i++) {
     out[i] = (mix[i] / peak * 0.8 * 32767).round();
   }
   return out;

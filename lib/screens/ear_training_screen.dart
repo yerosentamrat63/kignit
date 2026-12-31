@@ -116,19 +116,25 @@ class EarTrainingScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          TonePitchPicker(
+          SoundPicker(
             strings: s,
             store: progress,
             onChanged: () => unawaited(
               player
-                  .play(progress.atChosenPitch(const [PluckedNote(60, 0)]))
+                  .play(progress.voiced(const [PluckedNote(60, 0)]),
+                      progress.instrument)
                   .catchError((Object _) => false),
             ),
           ),
-          section(s.earToneSection, s.earToneSectionBody),
+          section('1. ${s.earToneSection}', s.earToneSectionBody),
           lessons(LessonKind.tone),
-          section(s.earKignitSection, s.earKignitSectionBody),
+          section('2. ${s.earKignitSection}', s.earKignitSectionBody),
           lessons(LessonKind.kignit),
+          const SizedBox(height: 22),
+          Text(
+            s.earSoundCredit,
+            style: KignitTheme.mono(fontSize: 10.5, color: c.mute, height: 1.5),
+          ),
         ],
       ),
     );
@@ -341,7 +347,7 @@ class _EarExploreScreenState extends State<EarExploreScreen>
           _MutedNotice(strings: s),
         ],
         const SizedBox(height: 16),
-        TonePitchPicker(
+        SoundPicker(
           strings: s,
           store: widget.progress,
           onChanged: () =>
@@ -589,7 +595,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
     final perRow = _isTone ? count : 2;
 
     return EarPage(
-      title: s.earLessonTitle(widget.lesson),
+      title: s.earQuizTitle(widget.lesson),
       backLabel: s.backLabel,
       trailing: Text(
         '${_index + 1}/${_questions.length}',
@@ -685,7 +691,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
           ),
         ],
         const SizedBox(height: 18),
-        TonePitchPicker(
+        SoundPicker(
           strings: s,
           store: widget.progress,
           onChanged: () => _playOption(
@@ -699,7 +705,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
     final c = context.kignit;
     final s = widget.strings;
     return EarPage(
-      title: s.earLessonTitle(widget.lesson),
+      title: s.earQuizTitle(widget.lesson),
       backLabel: s.backLabel,
       footer: Row(
         children: [

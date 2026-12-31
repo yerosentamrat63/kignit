@@ -137,48 +137,87 @@ List<EarQuestion> buildQuestions(EarLesson lesson, math.Random rng) {
   ];
 }
 
-/// How high the played tones are. Whole octaves only, so C is still C.
-enum TonePitch {
-  low(0),
-  medium(12),
-  high(24);
+enum Instrument { kirar, begena }
 
-  const TonePitch(this.semitones);
-  final int semitones;
-}
+/// How high the played tones are. Whole octaves only, so C is still C.
+enum TonePitch { low, medium, high }
+
+/// Octave shifts from middle C. A begena sounds two octaves lower than a kirar;
+/// raising it further than one octave stops it sounding like a begena.
+const Map<Instrument, Map<TonePitch, int>> pitchChoices = {
+  Instrument.kirar: {
+    TonePitch.low: 0,
+    TonePitch.medium: 12,
+    TonePitch.high: 24,
+  },
+  Instrument.begena: {TonePitch.low: -24, TonePitch.high: -12},
+};
+
+const Map<Instrument, TonePitch> _defaultPitch = {
+  Instrument.kirar: TonePitch.medium,
+  Instrument.begena: TonePitch.low,
+};
 
 /// Best score per lesson and the chosen pitch, kept on the phone.
 class EarProgressStore extends ChangeNotifier {
   static const _key = 'kignit-ear-best';
-  static const _pitchKey = 'kignit-ear-pitch';
+  static const _instrumentKey = 'kignit-ear-instrument';
+  static const _pitchKeys = {
+    Instrument.kirar: 'kignit-ear-pitch',
+    Instrument.begena: 'kignit-ear-pitch-begena',
+  };
 
   Map<String, int> _best = {};
-  TonePitch _pitch = TonePitch.medium;
+  Instrument _instrument = Instrument.kirar;
+  final Map<Instrument, TonePitch> _pitch = {..._defaultPitch};
 
-  TonePitch get pitch => _pitch;
+  Instrument get instrument => _instrument;
 
-  Future<void> setPitch(TonePitch value) async {
-    if (value == _pitch) return;
-    _pitch = value;
+  /// Remembered separately for each instrument.
+  TonePitch get pitch => _pitch[_instrument]!;
+
+  Future<void> setInstrument(Instrument value) async {
+    if (value == _instrument) return;
+    _instrument = value;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_pitchKey, value.name);
+    await prefs.setString(_instrumentKey, value.name);
   }
 
-  /// [notes] moved to the chosen pitch.
-  List<PluckedNote> atChosenPitch(List<PluckedNote> notes) => [
-        for (final n in notes)
-          PluckedNote(n.midi + _pitch.semitones, n.startSeconds,
-              ringSeconds: n.ringSeconds),
-      ];
+  Future<void> setPitch(TonePitch value) async {
+    if (value == pitch) return;
+    final key = _pitchKeys[_instrument]!;
+    _pitch[_instrument] = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, value.name);
+  }
+
+  /// [notes] as the chosen instrument plays them. Begena strings are low and
+  /// need a little longer each to be heard clearly.
+  List<PluckedNote> voiced(List<PluckedNote> notes) {
+    final shift = pitchChoices[_instrument]![pitch]!;
+    final stretch = _instrument == Instrument.begena ? 1.5 : 1.0;
+    return [
+      for (final n in notes)
+        PluckedNote(n.midi + shift, n.startSeconds * stretch,
+            ringSeconds: n.ringSeconds),
+    ];
+  }
 
   int? bestFor(String lessonId) => _best[lessonId];
 
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _pitch = TonePitch.values.asNameMap()[prefs.getString(_pitchKey)] ??
-          TonePitch.medium;
+      _instrument =
+          Instrument.values.asNameMap()[prefs.getString(_instrumentKey)] ??
+              Instrument.kirar;
+      for (final i in Instrument.values) {
+        final saved =
+            TonePitch.values.asNameMap()[prefs.getString(_pitchKeys[i]!)];
+        if (pitchChoices[i]!.containsKey(saved)) _pitch[i] = saved!;
+      }
       final raw = prefs.getString(_key);
       if (raw != null) _best = Map<String, int>.from(jsonDecode(raw) as Map);
     } catch (_) {
