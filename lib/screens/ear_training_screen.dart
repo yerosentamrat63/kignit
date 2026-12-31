@@ -30,6 +30,13 @@ class EarTrainingScreen extends StatelessWidget {
   final EarProgressStore progress;
   final TonePlayer player;
 
+  void _playHome() => unawaited(
+        player
+            .play(progress.atChosenPitch(
+                [PluckedNote(homeMidi(progress.home).toDouble(), 0)]))
+            .catchError((Object _) => false),
+      );
+
   void _push(BuildContext context, Widget page) => Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => page));
 
@@ -76,7 +83,7 @@ class EarTrainingScreen extends StatelessWidget {
               if (i > 0) Divider(height: 1, thickness: 1, color: c.line),
               _LessonRow(
                 title: s.earLessonTitle(lesson),
-                subtitle: s.earLessonSubtitle(lesson),
+                subtitle: s.earLessonSubtitle(lesson, home: progress.home),
                 best: progress.bestFor(lesson.id),
                 bestLabel: s.earBest,
                 onTap: () => _push(
@@ -119,13 +126,15 @@ class EarTrainingScreen extends StatelessWidget {
           TonePitchPicker(
             strings: s,
             store: progress,
-            onChanged: () => unawaited(
-              player
-                  .play(progress.atChosenPitch(const [PluckedNote(60, 0)]))
-                  .catchError((Object _) => false),
-            ),
+            onChanged: _playHome,
           ),
           section(s.earToneSection, s.earToneSectionBody),
+          HomeTonePicker(
+            strings: s,
+            store: progress,
+            onChanged: _playHome,
+          ),
+          const SizedBox(height: 12),
           lessons(LessonKind.tone),
           section(s.earKignitSection, s.earKignitSectionBody),
           lessons(LessonKind.kignit),
@@ -224,7 +233,7 @@ class EarExploreScreen extends StatefulWidget {
 
 class _EarExploreScreenState extends State<EarExploreScreen>
     with WidgetsBindingObserver, EarPlayback {
-  static const _tonicMidi = 60;
+  int get _tonicMidi => homeMidi(widget.progress.home);
 
   KignitTemplate _kignit = kignits.first;
   int _phrase = 0;
@@ -261,7 +270,7 @@ class _EarExploreScreenState extends State<EarExploreScreen>
   Widget build(BuildContext context) {
     final c = context.kignit;
     final s = widget.strings;
-    final names = scaleNotes(_kignit, 0, amharic: s.isAmharic);
+    final names = scaleNotes(_kignit, widget.progress.home, amharic: s.isAmharic);
 
     return EarPage(
       title: s.earExploreTitle,
@@ -312,6 +321,14 @@ class _EarExploreScreenState extends State<EarExploreScreen>
                 shape: const StadiumBorder(),
               ),
           ],
+        ),
+        const SizedBox(height: 16),
+        HomeTonePicker(
+          strings: s,
+          store: widget.progress,
+          // Playing also redraws the strings and tone names in the new key.
+          onChanged: () =>
+              playNotes(playSteps(_kignit, kScaleUpDown, _tonicMidi)),
         ),
         const SizedBox(height: 18),
         LyreStrings(
@@ -474,13 +491,16 @@ class EarQuizScreen extends StatefulWidget {
 class _EarQuizScreenState extends State<EarQuizScreen>
     with WidgetsBindingObserver, EarPlayback {
   late final math.Random _random = widget.random ?? math.Random();
-  late List<EarQuestion> _questions = buildQuestions(widget.lesson, _random);
+  late List<EarQuestion> _questions = _newQuestions();
   int _index = 0;
   int _score = 0;
   int? _picked;
   int? _heard;
   bool _finished = false;
   bool _newBest = false;
+
+  List<EarQuestion> _newQuestions() =>
+      buildQuestions(widget.lesson, _random, home: widget.progress.home);
 
   EarQuestion get _question => _questions[_index];
   bool get _isTone => widget.lesson.kind == LessonKind.tone;
@@ -548,7 +568,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
 
   void _restart() {
     setState(() {
-      _questions = buildQuestions(widget.lesson, _random);
+      _questions = _newQuestions();
       _index = 0;
       _score = 0;
       _picked = null;

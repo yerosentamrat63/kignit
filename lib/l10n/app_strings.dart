@@ -471,7 +471,7 @@ class AppStrings {
     return name;
   }
 
-  String earLessonSubtitle(EarLesson lesson) {
+  String earLessonSubtitle(EarLesson lesson, {int home = 0}) {
     if (lesson.kind == LessonKind.kignit) {
       if (lesson.optionCount == KignitId.values.length) {
         return isAmharic ? 'ደቂቆቹንም ይጨምራል' : 'Adds the minor versions';
@@ -482,10 +482,11 @@ class AppStrings {
     }
     final scale = kignitById(lesson.toneScale!);
     return lesson.steps
-        .map((step) => pitchNames[stepOffset(scale, step) % 12])
+        .map((step) => pitchNames[(home + stepOffset(scale, step)) % 12])
         .join('  ');
   }
 
+  String get earHomeLabel => isAmharic ? 'መነሻ ድምፅ' : 'Home tone (key)';
   String get earPitchLabel => isAmharic ? 'የድምፅ ከፍታ' : 'Pitch';
   String earPitchName(TonePitch pitch) => switch (pitch) {
         TonePitch.low => isAmharic ? 'ዝቅተኛ' : 'Low',

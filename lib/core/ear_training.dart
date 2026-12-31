@@ -11,6 +11,10 @@ const int kQuestionsPerLesson = 10;
 const int _middleC = 60;
 const double _noteGap = 0.42;
 
+/// The note to start a scale on for home tone [home] (0 is C). Tones from F
+/// sharp up start below middle C, so every key stays in a singable range.
+int homeMidi(int home) => _middleC + (home < 6 ? home : home - 12);
+
 KignitTemplate kignitById(KignitId id) => kignits.firstWhere((k) => k.id == id);
 
 /// Semitone offset of a scale step; step 5 is the tonic an octave up.
@@ -116,7 +120,12 @@ class EarQuestion {
   }
 }
 
-List<EarQuestion> buildQuestions(EarLesson lesson, math.Random rng) {
+/// [home] is the home tone of tone lessons, 0 for C.
+List<EarQuestion> buildQuestions(
+  EarLesson lesson,
+  math.Random rng, {
+  int home = 0,
+}) {
   // Every option comes up about equally often, in random order.
   final answers = [
     for (var i = 0; i < kQuestionsPerLesson; i++) i % lesson.optionCount,
@@ -125,10 +134,10 @@ List<EarQuestion> buildQuestions(EarLesson lesson, math.Random rng) {
     for (final a in answers)
       EarQuestion(
         answer: a,
-        // Tone lessons stay on C so names match what is heard; kignit lessons
-        // move the tonic so the learner hears the shape, not one fixed pitch.
+        // Tone lessons stay on the learner's home tone; kignit lessons move it
+        // so the learner hears the shape, not one fixed pitch.
         tonicMidi: lesson.kind == LessonKind.tone
-            ? _middleC
+            ? homeMidi(home)
             : _middleC - 5 + rng.nextInt(10),
         phrase: lesson.kind == LessonKind.kignit
             ? kPhrases[rng.nextInt(kPhrases.length)]
@@ -148,15 +157,29 @@ enum TonePitch {
   final int semitones;
 }
 
-/// Best score per lesson and the chosen pitch, kept on the phone.
+/// Best score per lesson, the chosen pitch and home tone, kept on the phone.
 class EarProgressStore extends ChangeNotifier {
   static const _key = 'kignit-ear-best';
   static const _pitchKey = 'kignit-ear-octave';
+  static const _homeKey = 'kignit-ear-home';
 
   Map<String, int> _best = {};
   TonePitch _pitch = TonePitch.low;
 
+  int _home = 0;
+
   TonePitch get pitch => _pitch;
+
+  /// Pitch class of the home tone, 0 for C.
+  int get home => _home;
+
+  Future<void> setHome(int value) async {
+    if (value == _home) return;
+    _home = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_homeKey, value);
+  }
 
   Future<void> setPitch(TonePitch value) async {
     if (value == _pitch) return;
@@ -180,6 +203,7 @@ class EarProgressStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       _pitch = TonePitch.values.asNameMap()[prefs.getString(_pitchKey)] ??
           TonePitch.low;
+      _home = (prefs.getInt(_homeKey) ?? 0) % 12;
       final raw = prefs.getString(_key);
       if (raw != null) _best = Map<String, int>.from(jsonDecode(raw) as Map);
     } catch (_) {

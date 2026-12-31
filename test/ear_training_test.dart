@@ -51,6 +51,12 @@ void main() {
           }
         }
       }
+      for (var home = 0; home < 12; home++) {
+        for (final kignit in kignits) {
+          used.addAll(playSteps(kignit, kScaleUpDown, homeMidi(home))
+              .map((n) => n.midi.round()));
+        }
+      }
       for (final pitch in TonePitch.values) {
         for (final note in used) {
           final midi = note + pitch.semitones;
@@ -160,6 +166,56 @@ void main() {
     await old.load();
     expect(old.pitch, TonePitch.low);
   });
+
+  test('home tone is remembered and moves tone lessons to that key', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = EarProgressStore();
+    await store.load();
+    expect(store.home, 0);
+    await store.setHome(7);
+    final reopened = EarProgressStore();
+    await reopened.load();
+    expect(reopened.home, 7);
+
+    final tone = earLessons.first;
+    for (var home = 0; home < 12; home++) {
+      for (final q in buildQuestions(tone, math.Random(1), home: home)) {
+        expect(q.tonicMidi % 12, home);
+      }
+    }
+    expect(AppStrings.of(false).earLessonSubtitle(tone, home: 7), 'G  B  D');
+  });
+
+  for (final amharic in [false, true]) {
+    testWidgets('choosing D plays and names the scale in D (am: $amharic)',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final player = FakeTonePlayer();
+      final progress = EarProgressStore();
+      await tester.pumpWidget(MaterialApp(
+        theme: KignitTheme.buildTheme(KignitColors.light),
+        home: EarExploreScreen(
+          strings: AppStrings.of(amharic),
+          progress: progress,
+          player: player,
+        ),
+      ));
+      await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('home-tone-2')), 80);
+      await tester.tap(find.byKey(const ValueKey('home-tone-2')));
+      await tester.pump();
+      expect(player.played.last.map((n) => n.midi).take(6),
+          [50, 52, 54, 57, 59, 62]);
+      expect(progress.home, 2);
+      await tester.scrollUntilVisible(
+          find.text(amharic ? 'ሬ′' : 'D′'), 80);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   group('quiz', () {
     late FakeTonePlayer player;

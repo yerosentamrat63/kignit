@@ -286,3 +286,85 @@ class EarButton extends StatelessWidget {
     );
   }
 }
+
+/// All twelve notes, to choose which one a scale starts on.
+class HomeTonePicker extends StatelessWidget {
+  const HomeTonePicker({
+    super.key,
+    required this.strings,
+    required this.store,
+    required this.onChanged,
+  });
+
+  final AppStrings strings;
+  final EarProgressStore store;
+
+  /// Called after a change, to play something in the new key.
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.kignit;
+
+    Widget tone(int home) {
+      final selected = home == store.home;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Material(
+            color: selected ? c.acc : c.chip,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: c.chipBorder),
+            ),
+            child: InkWell(
+              key: ValueKey('home-tone-$home'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                store.setHome(home);
+                onChanged();
+              },
+              child: Container(
+                height: 44,
+                alignment: Alignment.center,
+                child: Text(
+                  strings.pitchNames[home],
+                  style: KignitTheme.display(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? c.onAcc : c.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            strings.earHomeLabel,
+            style: KignitTheme.mono(fontSize: 12, color: c.mute),
+          ),
+          for (final row in const [0, 6]) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                for (var i = row; i < row + 6; i++) ...[
+                  if (i > row) const SizedBox(width: 6),
+                  tone(i),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
