@@ -58,7 +58,23 @@ def predict_full(model: tf.keras.Model, audio: np.ndarray, batch: int = 8) -> di
     return {k: unwrap_output(np.concatenate(v), orig_len, N_OVERLAP_FRAMES) for k, v in outs.items()}
 
 
-def output_to_notes(out: dict, onset_thresh=0.5, frame_thresh=0.3, min_note_ms=58.0):
+def dedupe_notes(notes, window_s: float):
+    """Merge notes of the same pitch class whose onsets are within ``window_s``.
+
+    Removes re-triggered onsets on one buzzing pluck and octave/harmonic
+    duplicates; keeps the louder note. Two different strings plucked together
+    (dirib) have different pitch classes and are kept.
+    """
+    if window_s <= 0:
+        return notes
+    kept = []
+    for n in sorted(notes, key=lambda x: -x[3]):
+        if all(abs(n[0] - k[0]) > window_s or (n[2] - k[2]) % 12 for k in kept):
+            kept.append(n)
+    return sorted(kept)
+
+
+def output_to_notes(out: dict, onset_thresh=0.5, frame_thresh=0.3, min_note_ms=58.0, merge_s=0.0):
     """Model output -> list of (onset_s, offset_s, midi_int, amplitude)."""
     min_len = int(np.round(min_note_ms / 1000 * (AUDIO_SAMPLE_RATE / FFT_HOP)))
     _, events = note_creation.model_output_to_notes(
@@ -69,7 +85,8 @@ def output_to_notes(out: dict, onset_thresh=0.5, frame_thresh=0.3, min_note_ms=5
         melodia_trick=True,
         include_pitch_bends=False,
     )
-    return sorted((float(s), float(e), int(p), float(a)) for s, e, p, a, _ in events)
+    notes = sorted((float(s), float(e), int(p), float(a)) for s, e, p, a, _ in events)
+    return dedupe_notes(notes, merge_s)
 
 
 # ---------------------------------------------------------------------------

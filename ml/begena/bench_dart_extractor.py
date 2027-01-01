@@ -68,13 +68,16 @@ def main():
             m["SER_app"] = string_error_rate(ref_seq, [int(s) for _, _, s in plucks])
             m["augmented"] = meta.get("augmented", True)
             m["ms"] = r[mode]["ms"]
+            m["file"] = Path(f).name
+            m["song"] = meta.get("source")
             rows.append(m)
         s = summarize(rows)
         s["SER_app"] = float(np.mean([r["SER_app"] for r in rows]))
         s["SER_app_clean"] = float(np.mean([r["SER_app"] for r in rows if not r["augmented"]] or [np.nan]))
         s["ms_per_clip"] = float(np.mean([r["ms"] for r in rows]))
         summary[mode] = s
-    print(json.dumps(summary, indent=1))
+        summary[mode + "_rows"] = rows
+    print(json.dumps({k: v for k, v in summary.items() if not k.endswith("_rows")}, indent=1))
     Path(a.out).write_text(json.dumps(summary, indent=1))
 
 

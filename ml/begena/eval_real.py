@@ -46,6 +46,7 @@ def main():
     ap.add_argument("--weights", default="pretrained")
     ap.add_argument("--onset", type=float, default=0.5)
     ap.add_argument("--frame", type=float, default=0.3)
+    ap.add_argument("--merge", type=float, default=0.0)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     songs = {s["id"]: s for s in load_notated_songs()}
@@ -58,7 +59,7 @@ def main():
         s = songs[m["song_id"]]
         lines = [string_sequence(l) for l in s["events"]]
         audio, _ = librosa.load(m["file"], sr=22050, mono=True)
-        notes = output_to_notes(predict_full(model, audio), a.onset, a.frame)
+        notes = output_to_notes(predict_full(model, audio), a.onset, a.frame, merge_s=a.merge)
         kignit = s["kignit"] if s["kignit"] != "selamta" else "tizita"
         hyp, tonic = notes_to_strings_estimated(notes, kignit)
         rand = list(rng.choice([1, 2, 3, 4, 5], size=len(hyp), p=[0.17, 0.31, 0.17, 0.16, 0.19]))

@@ -31,7 +31,7 @@ from bp_common import (
     string_error_rate,
 )
 
-GRID = list(itertools.product([0.3, 0.5, 0.7, 0.8, 0.9, 0.95], [0.2, 0.3, 0.5, 0.7]))
+GRID = list(itertools.product([0.3, 0.5, 0.7, 0.8, 0.9, 0.95], [0.2, 0.3, 0.5, 0.7], [0.0, 0.08, 0.15]))
 
 
 def midi_hz(m):
@@ -82,9 +82,11 @@ def run(model, files, grid):
         meta = json.loads(str(z["meta"]))
         out = predict_full(model, audio)
         for g in grid:
-            notes = output_to_notes(out, onset_thresh=g[0], frame_thresh=g[1])
+            notes = output_to_notes(out, onset_thresh=g[0], frame_thresh=g[1], merge_s=g[2])
             m = clip_metrics(notes, z["notes"], meta)
             m["augmented"] = meta.get("augmented", True)
+            m["file"] = Path(f).name
+            m["song"] = meta.get("source")
             res[g].append(m)
     return res
 
@@ -99,26 +101,33 @@ def main():
     ap.add_argument("--data", required=True)
     ap.add_argument("--weights", default="pretrained")
     ap.add_argument("--n_val", type=int, default=60)
+    ap.add_argument("--thresholds", type=float, nargs=3, metavar=("ONSET", "FRAME", "MERGE_S"),
+                    help="skip val tuning and use these")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     model = load_model(a.weights)
 
-    val_files = sorted(glob.glob(f"{a.data}/val/*.npz"))[: a.n_val]
-    vres = run(model, val_files, GRID)
-    best = min(GRID, key=lambda g: np.mean([r["SER_oracle"] for r in vres[g]]))
-    print("best thresholds on val (onset, frame):", best, summarize(vres[best]), flush=True)
+    if a.thresholds:
+        best = tuple(a.thresholds)
+        vres = {best: [{k: np.nan for k in ["P", "R", "F1", "SER_oracle", "SER_est", "tonic_ok"]}]}
+    else:
+        val_files = sorted(glob.glob(f"{a.data}/val/*.npz"))[: a.n_val]
+        vres = run(model, val_files, GRID)
+        best = min(GRID, key=lambda g: np.mean([r["SER_oracle"] for r in vres[g]]))
+    print("best thresholds on val (onset, frame, merge_s):", best, summarize(vres[best]), flush=True)
 
     test_files = sorted(glob.glob(f"{a.data}/test/*.npz"))
     tres = run(model, test_files, [best])[best]
     summary = {
         "weights": a.weights,
-        "thresholds": {"onset": best[0], "frame": best[1]},
+        "thresholds": {"onset": best[0], "frame": best[1], "merge_s": best[2]},
         "val": summarize(vres[best]),
         "test_all": summarize(tres),
         "test_clean": summarize([r for r in tres if not r["augmented"]]),
         "test_augmented": summarize([r for r in tres if r["augmented"]]),
+        "test_rows": tres,
     }
-    print(json.dumps(summary, indent=1))
+    print(json.dumps({k: v for k, v in summary.items() if k != "test_rows"}, indent=1))
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(summary, indent=1))
 

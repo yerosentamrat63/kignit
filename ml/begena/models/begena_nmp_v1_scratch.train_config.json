@@ -1,0 +1,13 @@
+{
+ "data": "data_synth",
+ "out": "runs/D_scratch",
+ "init": "scratch",
+ "steps": 6000,
+ "steps_per_epoch": 250,
+ "batch": 16,
+ "lr": 0.001,
+ "positive_onset_weight": 0.5,
+ "unweighted_onset": false,
+ "seed": 2,
+ "train_seconds": 5082.826465129852
+}

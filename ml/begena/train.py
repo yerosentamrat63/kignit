@@ -101,7 +101,7 @@ def main():
     ap.add_argument("--steps", type=int, default=6000)
     ap.add_argument("--steps_per_epoch", type=int, default=250)
     ap.add_argument("--batch", type=int, default=16)
-    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--positive_onset_weight", type=float, default=0.5)
     ap.add_argument("--unweighted_onset", action="store_true", help="plain BCE for onsets")
     ap.add_argument("--seed", type=int, default=0)
