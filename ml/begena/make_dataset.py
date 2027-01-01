@@ -61,10 +61,12 @@ def sample_phrase_lines(trans: np.ndarray, rng: np.random.Generator) -> list:
 
 
 def _job(args):
-    out_dir, split, idx, seed, song, trans, mode = args
+    out_dir, split, idx, seed, song, trans, mode, clean_frac = args
     rng = np.random.default_rng(seed)
     if mode == "song":
         lines = song["events"]
+        if song.get("variant_events") and rng.random() < 0.3:  # another book's notation
+            lines = song["variant_events"][int(rng.integers(len(song["variant_events"])))]
         start = int(rng.integers(0, len(lines)))
         lines = lines[start:] + lines[:start]
         kignit = song["kignit"]
@@ -81,7 +83,7 @@ def _job(args):
         src = "markov"
     max_dur = 60.0 if mode == "full" else float(rng.uniform(12, 30))
     r = perform(lines, kignit, rng, max_duration=max_dur, with_voice=0.6)
-    aug = split == "train" or rng.random() < 0.8
+    aug = rng.random() >= clean_frac if split == "train" else rng.random() < 0.8
     audio = augment(r.audio, rng) if aug else r.audio
     notes = np.array(
         [(on, off, m, s) for (on, off, m), s in zip(r.notes, r.meta["strings_seq"])],
@@ -107,6 +109,8 @@ def main():
     ap.add_argument("--markov_frac", type=float, default=0.4)
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--seed", type=int, default=1234)
+    ap.add_argument("--clean_frac", type=float, default=0.2, help="share of un-augmented train clips")
+    ap.add_argument("--splits", default="train,val,test", help="which splits to render")
     a = ap.parse_args()
 
     songs = load_notated_songs()
@@ -126,15 +130,17 @@ def main():
     for sp, n in (("train", a.train), ("val", a.val)):
         for i in range(n):
             if rng.random() < a.markov_frac:
-                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), None, trans, "markov"))
+                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), None, trans, "markov", a.clean_frac))
             else:
                 song = by_split[sp][int(rng.integers(len(by_split[sp])))]
-                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), song, trans, "song"))
+                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), song, trans, "song", a.clean_frac))
     i = 0
     for song in by_split["test"]:
         for _ in range(a.test_variants):
-            jobs.append((a.out, "test", i, int(rng.integers(1 << 31)), song, trans, "full"))
+            jobs.append((a.out, "test", i, int(rng.integers(1 << 31)), song, trans, "full", a.clean_frac))
             i += 1
+    keep = set(a.splits.split(","))
+    jobs = [j for j in jobs if j[1] in keep]
     with Pool(a.workers) as pool:
         total = 0.0
         for k, d in enumerate(pool.imap_unordered(_job, jobs, chunksize=4)):

@@ -1,10 +1,13 @@
 """Download real begena recordings of notated hymns for evaluation (not training).
 
-YouTube asks datacenter IPs to sign in, so this needs a cookies.txt exported
-from a browser that is signed in to YouTube (Netscape format, e.g. with a
-"Get cookies.txt" browser extension). Audio is kept out of git.
+YouTube may ask for sign-in. On your own computer the simplest way is to let
+yt-dlp read the YouTube sign-in of a browser you are already logged into
+(nothing is exported or shared); in the cloud, pass an exported cookies.txt.
+Audio is kept out of git.
 
-    python fetch_real.py --cookies cookies.txt --out REAL_DIR [--min_conf medium]
+    python fetch_real.py --cookies-from-browser chrome --out real_audio   # or firefox, edge, safari
+    python fetch_real.py --cookies cookies.txt --out real_audio
+    python fetch_real.py --out real_audio                                  # try without sign-in
 
 The candidate list (data/real_manifest.json) was built by searching YouTube
 for each notated hymn title: confidence 'high' = title + begena keyword +
@@ -23,7 +26,8 @@ RANK = {"high": 2, "medium": 1, "low": 0}
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cookies", required=True)
+    ap.add_argument("--cookies", help="Netscape cookies.txt from a signed-in browser")
+    ap.add_argument("--cookies-from-browser", dest="browser", help="chrome | firefox | edge | safari | brave ...")
     ap.add_argument("--out", required=True)
     ap.add_argument("--min_conf", default="medium", choices=list(RANK))
     ap.add_argument("--limit", type=int, default=40)
@@ -36,8 +40,9 @@ def main():
     for m in todo:
         target = out / f"{m['song_id']}__{m['youtube_id']}.wav"
         if not target.exists():
+            auth = ["--cookies", a.cookies] if a.cookies else (["--cookies-from-browser", a.browser] if a.browser else [])
             cmd = [
-                "yt-dlp", "--cookies", a.cookies, "-f", "bestaudio", "-x", "--audio-format", "wav",
+                "yt-dlp", *auth, "-f", "bestaudio", "-x", "--audio-format", "wav",
                 "--postprocessor-args", "ffmpeg:-ac 1 -ar 22050", "--sleep-requests", "1", "--sleep-interval", "2",
                 "-o", str(out / f"{m['song_id']}__%(id)s.%(ext)s"), f"https://www.youtube.com/watch?v={m['youtube_id']}",
             ]

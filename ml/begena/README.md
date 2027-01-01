@@ -1,5 +1,7 @@
 # Begena string extraction: synthetic data + fine-tuned Basic Pitch
 
+> Continuing on another machine? Start with `HANDOFF.md`.
+
 Goal: turn a begena recording into the hymn-book string numbers (`2 3 1 5 4`),
 the same notation as `assets/data/begena_hymns.json`, with a model small enough
 to run on the phone.
@@ -26,6 +28,7 @@ to run on the phone.
 |---|---|
 | `notation.py` | parses the 157 notated hymns (640 lines, 11.4k plucks with repeats): digits = strings, `-` = hold, chunk breaks, `(2x)` `/2/` `2x` repeats, section words ignored. Book string → degree: ascending physical order `2,3,1,5,4` (same as `begena_string_extractor.dart`). |
 | `synth.py` | begena model: 5 played gut strings with the tonic at G1–D3 (research: bagana strings ~50–150 Hz), kignit intervals, ascending or "wrapped" layouts, per-string detune. Extended KS (fractional delay, loop lowpass, T60, pluck-position comb, finger-noise excitation) + **jawari-like bridge buzz** (displacement-dependent delay + one-sided contact clipping: the leather/bridge contact gives a quasi-harmonic rough buzz, not noise). Finger damping, re-plucks, ~4% dirib (two strings), sympathetic partner strings (unlabelled), and an unlabelled **synthetic singing voice** following the melody (formants, vibrato). Augmentation: sound-box EQ, distortion, phone-mic high-pass (40–180 Hz), low-pass, reverb, white/pink noise 15–50 dB SNR, mains hum, MP3. |
+| `extract_underlines.py` | recovers the underlined digits from the hymn-book PDFs' vector drawings → `data/underlines.json`; `data/notation_variants.json` holds other books' notations of the same hymns. |
 | `make_dataset.py` | song-level split (119 train / 13 val / 25 test hymns), 4000 train + 300 val clips (60% notated hymns, 40% phrases from a string-bigram model fitted on train hymns, random kignit), 75 test renders of whole held-out hymns. ≈23.6 h of audio, ~1 min on 4 cores. |
 | `train.py` | fine-tunes from the pretrained weights (or `--init scratch`), Basic Pitch targets (onset/note 88 bins, contour 264 bins, 86 fps, 2 s windows), Adam + cosine decay. |
 | `compare_results.py` | song-level bootstrap CIs and paired differences between systems. |
@@ -54,13 +57,14 @@ python export_tflite.py --weights runs/ft/best.weights.h5 --out begena_nmp.tflit
 |---|---|
 | app's current DSP extractor (auto) | 0.569 |
 | Basic Pitch zero-shot | 0.398 |
-| **v1 (`models/begena_nmp_v1.tflite`)** | **0.274** |
+| v1 (`models/begena_nmp_v1.tflite`) | 0.274 |
+| **v2 (`models/begena_nmp_v2.tflite`, default)** | **0.244** |
 
 Full tables, ablations (pretrained vs scratch), error analysis and limits are in
 `RESULTS.md`. Real-audio evaluation is still pending; see there.
 
 ## Models
 
-`models/begena_nmp_v1.tflite` (177 KiB) has the same I/O as Basic Pitch's `nmp.tflite`.
+`models/begena_nmp_v2.tflite` (177 KiB, default; v1 kept for comparison) has the same I/O as Basic Pitch's `nmp.tflite`.
 Decode with onset 0.9, frame 0.7, merge 0.15 s (`bp_common.output_to_notes`), then map
 notes to strings with `notes_to_strings_estimated(notes, kignit)`.

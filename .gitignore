@@ -51,7 +51,7 @@ app.*.map.json
 /Mezmurs/
 
 # Begena ML: generated audio, runs, downloads and cookies
-/ml/begena/data_synth/
+/ml/begena/data_synth*/
 /ml/begena/runs/
 /ml/begena/yt_search/
 /ml/begena/real_audio/

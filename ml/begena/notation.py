@@ -9,7 +9,11 @@ e.g. ``["233-42", "2-42423-15-13", "31-31", "(2x)"]``:
 * a chunk boundary (space) is a short phrase break,
 * ``(2x)``, ``/2/``, ``2x`` (alone or glued to the end of a chunk) repeat the
   line or chunk,
-* Amharic section words such as ``መሸጋገሪያ`` (bridge) / ``መግቢያ`` (intro) are labels.
+* Amharic section words such as ``መሸጋገሪያ`` (bridge) / ``መግቢያ`` (intro) are labels,
+* some digits are underlined in the books (recovered from the PDFs by
+  ``extract_underlines.py`` into ``data/underlines.json``). 3.6% of digits, almost
+  always a single note ending a phrase or line; the books give no legend, so we
+  read it as a held / let-ring note and use it for timing only (labels unchanged).
 """
 from __future__ import annotations
 
@@ -47,6 +51,7 @@ class Event:
 
     kind: str
     string: int = 0
+    held: bool = False  # underlined in the book
 
 
 def _split_repeat(tok: str) -> tuple[str, int]:
@@ -61,15 +66,17 @@ def _split_repeat(tok: str) -> tuple[str, int]:
     return tok, 1
 
 
-def parse_line(chunks: list[str]) -> list[Event]:
+def parse_line(chunks: list[str], masks: list[str] | None = None) -> list[Event]:
     """Convert one notated line (list of chunks) into events, expanding repeats.
 
     A repeat marker on its own repeats the whole line so far; one glued to a
-    chunk repeats that chunk.
+    chunk repeats that chunk. ``masks`` (one '0'/'1' string per chunk, one char
+    per digit) marks underlined digits.
     """
     events: list[Event] = []
     line_repeat = 1
-    for raw in chunks:
+    for ci, raw in enumerate(chunks):
+        mask = masks[ci] if masks and ci < len(masks) else ""
         core, rep = _split_repeat(raw)
         core = re.sub(r"[^\d\-]", "", core)  # drop Amharic labels etc.
         core = re.sub(r"[^1-5\-]", "", core)
@@ -78,11 +85,14 @@ def parse_line(chunks: list[str]) -> list[Event]:
                 line_repeat = max(line_repeat, min(rep, 4))
             continue
         chunk_events = []
+        di = 0
         for ch in core:
             if ch == "-":
                 chunk_events.append(Event("hold"))
             else:
-                chunk_events.append(Event("pluck", int(ch)))
+                held = di < len(mask) and mask[di] == "1"
+                chunk_events.append(Event("pluck", int(ch), held))
+                di += 1
         for _ in range(min(rep, 4)):
             events.extend(chunk_events)
             events.append(Event("chunk"))
@@ -98,18 +108,35 @@ def string_sequence(events: list[Event]) -> list[int]:
     return [e.string for e in events if e.kind == "pluck"]
 
 
-def load_notated_songs() -> list[dict]:
-    """Return songs that carry string notation, with parsed events per line."""
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
+
+def load_notated_songs(underlines: bool = True, variants: bool = True) -> list[dict]:
+    """Return songs that carry string notation, with parsed events per line.
+
+    ``events``: lines of the app's JSON version (underline marks attached when
+    ``data/underlines.json`` exists). ``variant_events``: other books' notation
+    of the same hymn when it differs (``data/notation_variants.json``).
+    """
     data = json.loads(HYMNS_JSON.read_text(encoding="utf-8"))
+    ul_path, var_path = DATA_DIR / "underlines.json", DATA_DIR / "notation_variants.json"
+    ul = json.loads(ul_path.read_text(encoding="utf-8")) if underlines and ul_path.exists() else {}
+    var = json.loads(var_path.read_text(encoding="utf-8")) if variants and var_path.exists() else {}
     songs = []
     for s in data["songs"]:
         if not s.get("strings"):
             continue
-        lines = [parse_line(l) for l in s["strings"]]
+        masks = ul.get(s["id"]) or [None] * len(s["strings"])
+        lines = [parse_line(l, m) for l, m in zip(s["strings"], masks)]
         lines = [l for l in lines if string_sequence(l)]
         if not lines:
             continue
-        songs.append({**s, "events": lines})
+        alt = []
+        for v in var.get(s["id"], []):
+            vl = [l for l in (parse_line(x) for x in v["strings"]) if string_sequence(l)]
+            if vl:
+                alt.append(vl)
+        songs.append({**s, "events": lines, "variant_events": alt})
     return songs
 
 

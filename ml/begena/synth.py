@@ -358,13 +358,16 @@ def perform(
             if ev.kind == "pluck":
                 amp = base_amp * rng.uniform(0.55, 1.0) * (1.15 if chunk_start else 1.0)
                 jitter = rng.normal(0, 0.012)
-                notes.append((max(0.02, t + jitter), ev.string, amp))
+                held = getattr(ev, "held", False)
+                notes.append((max(0.02, t + jitter), ev.string, amp, held))
                 # dirib: occasional simultaneous second string
                 if rng.random() < 0.04:
                     other = int(rng.choice([s for s in pitches if s != ev.string]))
-                    notes.append((max(0.02, t + jitter + rng.uniform(0, 0.025)), other, amp * rng.uniform(0.5, 0.9)))
+                    notes.append((max(0.02, t + jitter + rng.uniform(0, 0.025)), other, amp * rng.uniform(0.5, 0.9), False))
                 chunk_start = False
                 t += beat * rng.uniform(0.85, 1.15) * (1 + swing * (len(notes) % 2))
+                if held:  # underlined in the book: sustain before moving on
+                    t += beat * rng.uniform(1.0, 2.5)
             elif ev.kind == "hold":
                 t += beat * rng.uniform(0.6, 1.4)
             elif ev.kind == "chunk":
@@ -377,17 +380,17 @@ def perform(
     # assign plucks / stops to strings; derive labelled note offsets
     notes.sort()
     by_string = {}
-    for on, s, amp in notes:
-        by_string.setdefault(s, []).append((on, amp))
+    for on, s, amp, held in notes:
+        by_string.setdefault(s, []).append((on, amp, held))
     labelled = []
     for s, evs in by_string.items():
         v = voices[s]
-        for i, (on, amp) in enumerate(evs):
+        for i, (on, amp, held) in enumerate(evs):
             v.plucks.append((on, amp, rng.uniform(0.25, 0.8), rng.uniform(0.08, 0.3)))
             nxt = evs[i + 1][0] if i + 1 < len(evs) else duration
             natural = on + v.t60 * 0.5  # ~ -30 dB
             end = min(nxt, natural, duration)
-            if rng.random() < 0.35:  # finger damping before the next pluck
+            if not held and rng.random() < 0.35:  # finger damping before the next pluck (held notes ring)
                 stop = on + rng.uniform(0.12, max(0.13, (end - on)))
                 if stop < end:
                     v.stops.append(stop)

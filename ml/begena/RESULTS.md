@@ -1,4 +1,4 @@
-# Results — synthetic Begena string extraction (v1)
+# Results — synthetic Begena string extraction (v1, v2)
 
 **Test set:** 25 hymns never used in training (song-level split), each rendered
 3× (75 clips, whole hymns up to 60 s; 64 augmented, 11 clean).
@@ -33,6 +33,34 @@ Paired differences (hymn-level bootstrap):
   plentiful" finding for violin (arXiv 2508.13516). Whether the prior helps on
   *real* recordings (the domain shift that matters) is untested; that is why both
   models are kept, and `begena_nmp_v1` (pretrained init) is the default.
+
+
+## v2: data from the hymn-book PDFs → `models/begena_nmp_v2.tflite` (new default)
+
+Changes to the training data only (same recipe as E: pretrained init, lr 1e-3,
+onset weight 0.5, 6000 steps; same test set as v1, rendered before these changes):
+
+* underlined digits recovered from the PDFs (`extract_underlines.py`, 345 plucks)
+  rendered as held, undamped notes (timing only; labels unchanged);
+* 19 alternative notations of 18 hymns from other books (`data/notation_variants.json`),
+  used for 30% of those hymns' clips;
+* 20% of training clips left un-augmented.
+
+| model | SER (tonic est.) | 95% CI | SER (oracle) | note F1 | clean-audio SER |
+|---|---|---|---|---|---|
+| v1 (E) | 0.274 | 0.25–0.30 | 0.258 | 0.76 | 0.235 |
+| **v2 (F)** | **0.244** | 0.22–0.27 | 0.226 | 0.81 | 0.200 |
+
+v2 − v1: **−0.031 [−0.041, −0.021]** (significant); v2 also beats the
+from-scratch v1 model by −0.023 [−0.041, −0.005]. Against the app's current
+extractor (0.569 auto / 0.478 with true kignit+tonic) v2 cuts string errors by
+more than half.
+
+What the PDFs showed about the notation: the JSON's notation matches the books
+(text extraction is clean; `ll` is the font's `1`, the lone `7` is a `(7x)`
+repeat). 106 hymns appear in more than one book; 88 have identical pluck
+sequences, and the other 18 differ mostly where one book writes `-` and
+another a space, which confirms `-` is a hold or phrase break, not a pluck.
 
 ## What the errors are (model B, oracle tuning, before the merge step)
 

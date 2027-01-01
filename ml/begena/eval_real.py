@@ -7,7 +7,8 @@ transcription). ``line_SER`` = mean over lines of alignment cost / line length.
 A random-sequence baseline is reported alongside, since short lines can match
 by chance.
 
-    python eval_real.py --real REAL_DIR/manifest.json --weights RUN/best.weights.h5 --out real.json
+    python eval_real.py --real real_audio/manifest.json --out results/real_v2.json             # v2 defaults
+    python eval_real.py --real real_audio/manifest.json --weights pretrained --onset 0.7 --frame 0.5 --out results/real_zeroshot.json
 """
 from __future__ import annotations
 
@@ -43,10 +44,10 @@ def line_ser(lines: list[list[int]], hyp: list[int]) -> float:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--real", required=True)
-    ap.add_argument("--weights", default="pretrained")
-    ap.add_argument("--onset", type=float, default=0.5)
-    ap.add_argument("--frame", type=float, default=0.3)
-    ap.add_argument("--merge", type=float, default=0.0)
+    ap.add_argument("--weights", default=str(Path(__file__).resolve().parent / "models" / "begena_nmp_v2.weights.h5"), help="weights .h5 or 'pretrained' (zero-shot)")
+    ap.add_argument("--onset", type=float, default=0.9)
+    ap.add_argument("--frame", type=float, default=0.7)
+    ap.add_argument("--merge", type=float, default=0.15)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     songs = {s["id"]: s for s in load_notated_songs()}
