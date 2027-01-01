@@ -1,0 +1,3 @@
+name: dart_bench
+environment:
+  sdk: ^3.5.0
