@@ -128,6 +128,22 @@ void main() {
     });
   });
 
+  test('each lesson says exactly what can be chosen', () {
+    final en = AppStrings.of(false);
+    expect([for (final l in earLessons) en.earLessonTitle(l)], [
+      'Level 1 · 3 tones',
+      'Level 2 · Tizita (Major) tones',
+      'Level 3 · Ambassel tones',
+      'Level 4 · Anchihoye tones',
+      'Level 1 · 2 kignits',
+      'Level 2 · 4 kignits',
+      'Level 3 · 6 kignits',
+    ]);
+    expect(en.earLessonSubtitle(earLessons[0]), 'Choose C, E or G');
+    expect(en.earLessonSubtitle(earLessons[4]),
+        'Choose Tizita (Major) or Anchihoye');
+  });
+
   group('lessons', () {
     test('practice melodies stay in their kignit and centre on the tonic', () {
       for (final kignit in kignits) {
@@ -178,18 +194,21 @@ void main() {
     await store.load();
     expect(store.pitchOf(Instrument.kirar), TonePitch.medium);
     await store.setPitch(Instrument.kirar, TonePitch.high);
-    const note = [PluckedNote(64, 1.5)];
-    final moved = store.atChosenPitch(note, Instrument.kirar).single;
+    const note = [PluckedNote(64, 1)];
+    final moved = store.voiced(note, Instrument.kirar).single;
     expect(moved.midi, 88);
     // The begena keeps its own choice, and starts where one is really tuned.
     expect(store.pitchOf(Instrument.begena), TonePitch.low);
-    expect(store.atChosenPitch(note, Instrument.begena).single.midi, 40);
-    await store.setPitch(Instrument.begena, TonePitch.medium);
-    expect(moved.startSeconds, 1.5);
+    expect(store.voiced(note, Instrument.begena).single.midi, 40);
+    await store.setPitch(Instrument.begena, TonePitch.high);
+    expect(store.voiced(note, Instrument.begena).single.midi, 52);
+    // Its low notes get more time each.
+    expect(moved.startSeconds, 1);
+    expect(store.voiced(note, Instrument.begena).single.startSeconds, 1.5);
     final reopened = EarProgressStore();
     await reopened.load();
     expect(reopened.pitchOf(Instrument.kirar), TonePitch.high);
-    expect(reopened.pitchOf(Instrument.begena), TonePitch.medium);
+    expect(reopened.pitchOf(Instrument.begena), TonePitch.high);
   });
 
   group('quiz', () {
@@ -268,6 +287,7 @@ void main() {
       await open(tester, earLessons.first, instrument: Instrument.begena);
       expect(player.instruments, [Instrument.begena]);
       expect(player.played.last.first.midi, 36);
+      expect(find.text('Medium'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

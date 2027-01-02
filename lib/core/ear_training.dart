@@ -149,7 +149,7 @@ enum TonePitch {
       switch (instrument) {
         Instrument.kirar => values,
         // Two octaves up no longer sounds like a begena.
-        Instrument.begena => const [low, medium],
+        Instrument.begena => const [low, high],
       };
 
   static TonePitch usualFor(Instrument instrument) => switch (instrument) {
@@ -158,9 +158,12 @@ enum TonePitch {
         Instrument.begena => low,
       };
 
-  /// Begena strings are about two octaves lower than the kirar's.
-  int semitonesFor(Instrument instrument) =>
-      12 * index - (instrument == Instrument.begena ? 24 : 0);
+  /// Semitones from middle C. Begena strings are about two octaves lower than
+  /// the kirar's, and its two choices are one octave apart.
+  int semitonesFor(Instrument instrument) => switch (instrument) {
+        Instrument.kirar => 12 * index,
+        Instrument.begena => this == low ? -24 : -12,
+      };
 }
 
 /// Best score per lesson and the chosen pitch, kept on the phone.
@@ -186,17 +189,17 @@ class EarProgressStore extends ChangeNotifier {
     await prefs.setString(_pitchKey(instrument), value.name);
   }
 
-  /// [notes] moved to the chosen pitch of [instrument].
-  List<PluckedNote> atChosenPitch(
-    List<PluckedNote> notes,
-    Instrument instrument,
-  ) =>
-      [
-        for (final n in notes)
-          PluckedNote(n.midi + pitchOf(instrument).semitonesFor(instrument),
-              n.startSeconds,
-              ringSeconds: n.ringSeconds),
-      ];
+  /// [notes] as [instrument] plays them, at its chosen pitch. Begena strings are
+  /// low and need a little longer each to be heard clearly.
+  List<PluckedNote> voiced(List<PluckedNote> notes, Instrument instrument) {
+    final shift = pitchOf(instrument).semitonesFor(instrument);
+    final stretch = instrument == Instrument.begena ? 1.5 : 1.0;
+    return [
+      for (final n in notes)
+        PluckedNote(n.midi + shift, n.startSeconds * stretch,
+            ringSeconds: n.ringSeconds),
+    ];
+  }
 
   int? bestFor(String lessonId) => _best[lessonId];
 

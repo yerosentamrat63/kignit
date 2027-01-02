@@ -140,7 +140,7 @@ class EarTrainingScreen extends StatelessWidget {
             onChanged: () => unawaited(
               player
                   .play(
-                    progress.atChosenPitch(
+                    progress.voiced(
                       const [PluckedNote(60, 0)],
                       instrument,
                     ),
@@ -149,9 +149,9 @@ class EarTrainingScreen extends StatelessWidget {
                   .catchError((Object _) => false),
             ),
           ),
-          section(s.earToneSection, s.earToneSectionBody),
+          section('1. ${s.earToneSection}', s.earToneSectionBody),
           lessons(LessonKind.tone),
-          section(s.earKignitSection, s.earKignitSectionBody),
+          section('2. ${s.earKignitSection}', s.earKignitSectionBody),
           lessons(LessonKind.kignit),
           if (instrument == Instrument.begena) ...[
             const SizedBox(height: 18),
@@ -632,7 +632,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
     final perRow = _isTone ? count : 2;
 
     return EarPage(
-      title: s.earLessonTitle(widget.lesson),
+      title: s.earQuizTitle(widget.lesson),
       backLabel: s.backLabel,
       trailing: Text(
         '${_index + 1}/${_questions.length}',
@@ -743,7 +743,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
     final c = context.kignit;
     final s = widget.strings;
     return EarPage(
-      title: s.earLessonTitle(widget.lesson),
+      title: s.earQuizTitle(widget.lesson),
       backLabel: s.backLabel,
       footer: Row(
         children: [

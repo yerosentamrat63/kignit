@@ -25,7 +25,8 @@ mixin EarPlayback<T extends StatefulWidget> on State<T>
   final List<Timer> _timers = [];
   int _playId = 0;
 
-  Future<void> playNotes(List<PluckedNote> notes) async {
+  Future<void> playNotes(List<PluckedNote> written) async {
+    final notes = earStore.voiced(written, instrument);
     final id = ++_playId;
     _cancelTimers();
     setState(() {
@@ -34,10 +35,7 @@ mixin EarPlayback<T extends StatefulWidget> on State<T>
     });
     var audible = false;
     try {
-      audible = await tonePlayer.play(
-        earStore.atChosenPitch(notes, instrument),
-        instrument,
-      );
+      audible = await tonePlayer.play(notes, instrument);
     } catch (e) {
       debugPrint('Playback failed: $e');
     }
