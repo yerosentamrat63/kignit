@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'core/begena_library.dart';
 import 'core/ear_training.dart';
 import 'core/history_store.dart';
+import 'core/instrument.dart';
 import 'core/settings_store.dart';
 import 'firebase_options.dart';
 import 'l10n/app_strings.dart';
@@ -27,6 +28,7 @@ import 'theme/kignit_theme.dart';
 import 'widgets/coach_mark_overlay.dart';
 import 'widgets/floating_dock.dart';
 import 'widgets/grain_overlay.dart';
+import 'widgets/instrument_switch.dart';
 import 'widgets/update_banner.dart';
 
 Future<void> main() async {
@@ -149,6 +151,7 @@ class _KignitHomeShellState extends State<KignitHomeShell>
   final TonePlayer _tonePlayer = PlatformTonePlayer();
 
   final GlobalKey _detGlobeKey = GlobalKey();
+  final GlobalKey _detInstrumentKey = GlobalKey();
   final GlobalKey _libGlobeKey = GlobalKey();
   final GlobalKey _refGlobeKey = GlobalKey();
   final GlobalKey _tunGlobeKey = GlobalKey();
@@ -210,6 +213,7 @@ class _KignitHomeShellState extends State<KignitHomeShell>
           strings: AppStrings.of(widget.settingsStore.isAmharic),
           progress: _earProgress,
           player: _tonePlayer,
+          instrument: widget.settingsStore.instrument,
         ),
       ),
     );
@@ -219,6 +223,16 @@ class _KignitHomeShellState extends State<KignitHomeShell>
     if (tab == _activeTab) return;
     setState(() => _activeTab = tab);
     AnalyticsService.instance.logTabView(tab.name);
+  }
+
+  void _setInstrument(Instrument instrument) {
+    if (instrument == Instrument.kirar) {
+      setState(() {
+        _tunerTargetSong = null; // songs are begena hymns
+        if (_activeTab == KignitTab.library) _activeTab = KignitTab.detector;
+      });
+    }
+    unawaited(widget.settingsStore.setInstrument(instrument));
   }
 
   void _tuneForSong(BegenaSong song) {
@@ -239,9 +253,10 @@ class _KignitHomeShellState extends State<KignitHomeShell>
   }
 
   List<CoachMarkStep> _buildCoachSteps(AppStrings s) {
+    final isBegena = widget.settingsStore.instrument == Instrument.begena;
     final dockRows = switch (_activeTab) {
       KignitTab.detector => [
-          s.dockSummaryLibrary,
+          if (isBegena) s.dockSummaryLibrary,
           s.dockSummaryScales,
           s.dockSummaryTuner,
           s.dockSummaryHistory,
@@ -366,6 +381,13 @@ class _KignitHomeShellState extends State<KignitHomeShell>
           padding: 4,
         ),
         CoachMarkStep(
+          targetKey: _detInstrumentKey,
+          title: s.coachInstrumentTitle,
+          body: s.coachInstrumentBody,
+          borderRadius: 28,
+          padding: 6,
+        ),
+        CoachMarkStep(
           targetKey: _detGlobeKey,
           title: s.coachLangTitle,
           body: s.coachLangBody,
@@ -385,6 +407,12 @@ class _KignitHomeShellState extends State<KignitHomeShell>
       builder: (context, _) {
         final c = context.kignit;
         final strings = AppStrings.of(widget.settingsStore.isAmharic);
+        final isBegena = widget.settingsStore.instrument == Instrument.begena;
+        final instrumentSwitch = InstrumentSwitch(
+          value: widget.settingsStore.instrument,
+          onChanged: _setInstrument,
+          strings: strings,
+        );
 
         final overlayStyle = c.isDark
             ? SystemUiOverlayStyle.light
@@ -407,12 +435,17 @@ class _KignitHomeShellState extends State<KignitHomeShell>
                         strings: strings,
                         audioInput: widget.audioInputService,
                         historyStore: widget.historyStore,
-                        libraryStore: widget.libraryStore,
-                        onTuneForSong: _tuneForSong,
+                        // Without these the detector offers no string extraction.
+                        libraryStore: isBegena ? widget.libraryStore : null,
+                        onTuneForSong: isBegena ? _tuneForSong : null,
                         onOpenLanguage: _openLanguageScreen,
                         onOpenEarTraining: _openEarTraining,
                         isTabActive: _activeTab == KignitTab.detector,
                         globeKey: _detGlobeKey,
+                        instrumentSwitch: KeyedSubtree(
+                          key: _detInstrumentKey,
+                          child: instrumentSwitch,
+                        ),
                         ringKey: _detRingKey,
                         actionsKey: _detActionsKey,
                       ),
@@ -430,6 +463,7 @@ class _KignitHomeShellState extends State<KignitHomeShell>
                         onOpenLanguage: _openLanguageScreen,
                         onOpenEarTraining: _openEarTraining,
                         globeKey: _refGlobeKey,
+                        instrumentSwitch: instrumentSwitch,
                         tonicKey: _refTonicKey,
                         scaleCardKey: _refScaleKey,
                       ),
@@ -454,6 +488,7 @@ class _KignitHomeShellState extends State<KignitHomeShell>
                           );
                         },
                         globeKey: _tunGlobeKey,
+                        instrumentSwitch: instrumentSwitch,
                         gaugeKey: _tunGaugeKey,
                         startKey: _tunStartKey,
                       ),
@@ -463,6 +498,7 @@ class _KignitHomeShellState extends State<KignitHomeShell>
                         onGoToDetector: () => _selectTab(KignitTab.detector),
                         onOpenLanguage: _openLanguageScreen,
                         globeKey: _hisGlobeKey,
+                        instrumentSwitch: instrumentSwitch,
                         clearKey: _hisClearKey,
                         firstRowKey: _hisRowKey,
                       ),
@@ -477,6 +513,7 @@ class _KignitHomeShellState extends State<KignitHomeShell>
                     activeTab: _activeTab,
                     onSelect: _selectTab,
                     strings: strings,
+                    showLibrary: isBegena,
                     dockKey: _dockKey,
                   ),
                 ),

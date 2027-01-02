@@ -25,7 +25,7 @@ REPO = HERE.parents[1]
 def prepare_harness(work: Path) -> Path:
     h = work / "dart_bench"
     shutil.copytree(HERE / "dart_bench", h)
-    for f in ["begena_string_extractor", "audio_analyzer", "audio_preprocessor", "pitch"]:
+    for f in ["begena_string_extractor", "begena_note_decoder", "audio_analyzer", "audio_preprocessor", "pitch"]:
         shutil.copy(REPO / "lib" / "core" / f"{f}.dart", h / "lib" / f"{f}.dart")
     return h
 

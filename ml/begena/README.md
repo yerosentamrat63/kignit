@@ -35,14 +35,25 @@ to run on the phone.
 | `evaluate.py` | note onset F1 (mir_eval, 50 ms) and **string error rate (SER)** = edit distance of the extracted string sequence / reference length, with tuning known (oracle) and with the tonic estimated from the notes (kignit given). Thresholds tuned on val, reported on test. |
 | `bench_dart_extractor.py` + `dart_bench/` | runs the app's current DSP extractor (`lib/core/begena_string_extractor.dart`, unmodified) headlessly on the same test clips. |
 | `export_tflite.py` | exports to TFLite with the same I/O as Basic Pitch's `nmp.tflite` (input `[1,43844,1]` at 22.05 kHz; outputs onset/note/contour), with a parity check. |
-| `find_real_candidates.py`, `fetch_real.py`, `eval_real.py` | real-audio evaluation: YouTube search matched 100 of the notated hymns (`data/real_manifest.json`, 11 high / 65 medium / 24 low confidence); `fetch_real.py` downloads them given a signed-in `cookies.txt`; `eval_real.py` scores each notated line against its best-matching stretch of the transcription (semi-global alignment), with a random baseline. |
+| `find_real_candidates.py`, `fetch_real.py`, `spot_check.py` | real recordings: YouTube search matched 100 of the notated hymns (`data/real_manifest.json`, 11 high / 65 medium / 24 low confidence); `fetch_real.py` downloads them (a current yt-dlp needs no sign-in for nearly all of them); `spot_check.py` draws spectrograms to weed out recordings without a begena. |
+| `transcribe_real.py`, `eval_real.py`, `eval_folds.py` | real-audio scores. Each notated line is compared with its best-matching stretch of the transcription (semi-global alignment), and so are lines of the same length from *other* hymns; the difference (`gap`) shows whether the model hears the right hymn. `eval_folds.py` does this for models trained on real audio: every recording is scored by weights that never saw its hymn. |
+| `eval_app_path.py` | the same scores for what the app's user sees: the app's audio decoding, 2-minute segments and scale detection, with the app's current extractor (run from its Dart code) next to the model. |
+| `calibrate.py` | measures real recordings (pitch, tempo, low end, noise, voice level) for the `v3` profile in `synth.py`. |
+| `pseudo_label.py` | turns real recordings into training clips: stretches of the transcription that follow the hymn's notation closely, with note starts moved to the attack heard in the audio. Writes `data_real*/` (git-ignored: it is cut from downloaded audio). |
+| `average_weights.py` | averages a model with the one it was fine-tuned from. |
+| `calibrate_confidence.py` | how often a note of a given strength is right; gives the confidence the app shows. |
+| `measure_pluck.py` | overtone levels and fading of real begena plucks. |
+| `cut_plucks.py` | lifts single plucks out of a solo recording by subtracting the other strings. |
+| `build_begena_sound.py` | makes the app's begena sound from those plucks. |
+| `make_app_fixture.py` | reference data for the app's tests, from a synthetic clip. |
+| `test_decode.py` | checks the fast note decoder against Basic Pitch's own. |
 
 ## Setup
 
 TensorFlow 2.15 (what basic-pitch 0.4 pins) needs Python ≤ 3.11:
 
 ```sh
-uv venv -p 3.11 .venv && source .venv/bin/activate
+uv venv -p 3.11 .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 uv pip install -r requirements.txt
 python make_dataset.py --out data_synth --train 4000 --val 300
 python train.py --data data_synth --out runs/ft --steps 6000   # pretrained init, lr 1e-3, onset weight 0.5
@@ -51,20 +62,52 @@ python compare_results.py v1=runs/ft/eval.json zeroshot=results/zeroshot_rows.js
 python export_tflite.py --weights runs/ft/best.weights.h5 --out begena_nmp.tflite
 ```
 
-## Results (synthetic test set, 25 held-out hymns)
+## Results
 
-| system | string error rate |
+On 70 real recordings, through the app's own audio decoding and scale detection, scored
+by weights that never saw the hymn (lower is better; lines of *other* hymns score about 0.36):
+
+| system | line error |
 |---|---|
-| app's current DSP extractor (auto) | 0.569 |
-| Basic Pitch zero-shot | 0.398 |
-| v1 (`models/begena_nmp_v1.tflite`) | 0.274 |
-| **v2 (`models/begena_nmp_v2.tflite`, default)** | **0.244** |
+| app's signal-processing extractor | 0.322 |
+| **v3 (`models/begena_nmp_v3.tflite`, in the app)** | **0.282** |
+| v3, if the scale were always right | 0.248 |
 
-Full tables, ablations (pretrained vs scratch), error analysis and limits are in
-`RESULTS.md`. Real-audio evaluation is still pending; see there.
+Full tables, how the score works, what changed from v2 and the limits are in `RESULTS.md`.
 
 ## Models
 
-`models/begena_nmp_v2.tflite` (177 KiB, default; v1 kept for comparison) has the same I/O as Basic Pitch's `nmp.tflite`.
-Decode with onset 0.9, frame 0.7, merge 0.15 s (`bp_common.output_to_notes`), then map
-notes to strings with `notes_to_strings_estimated(notes, kignit)`.
+`models/begena_nmp_v3.tflite` (177 KiB) has the same I/O as Basic Pitch's `nmp.tflite`.
+Decode with onset 0.9, frame 0.6, merge 0.15 s (`bp_common.output_to_notes`), then map
+notes to strings with `notes_to_strings_estimated(notes, kignit)`. v1 and v2 are kept for
+comparison (frame 0.7).
+
+Making v3, given the recordings in `real_audio/`:
+
+```sh
+python make_dataset.py --out data_synth_v3 --train 4000 --val 300 --profile v3
+python train.py --data data_synth_v3 --out runs/v3 --steps 2500
+python pseudo_label.py --help     # recordings -> data_real2/
+python train.py --data data_synth_v3 --init_weights runs/v3/best.weights.h5 --real data_real2 \
+    --real_frac 0.5 --band_frac 0.25 --hold_fold -1 --steps 1500 --lr 5e-4 --out runs/ft_-1   # 0, 1, 2 for the fold models
+python average_weights.py runs/v3/best.weights.h5 runs/ft_-1/last.weights.h5 --out models/begena_nmp_v3.weights.h5
+python export_tflite.py --weights models/begena_nmp_v3.weights.h5 --out models/begena_nmp_v3.tflite
+```
+
+## In the app
+
+* `assets/models/begena_nmp.tflite` is a copy of the v3 model. `flutter_litert` runs it
+  (`tflite_flutter` is discontinued).
+* `lib/services/begena_note_model.dart` runs the model, `lib/core/begena_note_decoder.dart`
+  turns its output into notes, and `lib/core/begena_string_extractor.dart` maps them to
+  strings. If the model fails or finds nothing, the old extractor is used.
+* After changing the model: copy it to `assets/models/`, rebuild the test data with
+  `make_app_fixture.py`, refit the confidence with `calibrate_confidence.py`, and run
+  `flutter test`. The test that runs the real model needs `TFLITE_LIB_PATH` set to the
+  desktop library inside the `flutter_litert` package.
+* Ear training's begena sound, `assets/sounds/begena_plucks.wav`, is made of real plucks
+  from "The Harp of King David", Alemu Aga filmed by Vincent Moon and Jacob Kirkegaard
+  (youtu.be/5obSvevmoCM, marked CC BY on YouTube; the app shows the credit).
+  `cut_plucks.py` lifts single plucks out of the recording, `build_begena_sound.py` turns
+  the best ones into one slot per pitch, and `lib/core/begena_plucks.dart` plays them. If
+  you change the pitches, change them in both places.

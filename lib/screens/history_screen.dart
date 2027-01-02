@@ -14,6 +14,7 @@ class HistoryScreen extends StatefulWidget {
     required this.onGoToDetector,
     required this.onOpenLanguage,
     this.globeKey,
+    this.instrumentSwitch,
     this.clearKey,
     this.firstRowKey,
   });
@@ -23,6 +24,7 @@ class HistoryScreen extends StatefulWidget {
   final VoidCallback onGoToDetector;
   final VoidCallback onOpenLanguage;
   final Key? globeKey;
+  final Widget? instrumentSwitch;
   final Key? clearKey;
   final Key? firstRowKey;
 
@@ -96,6 +98,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
           globeKey: widget.globeKey,
+          instrumentSwitch: widget.instrumentSwitch,
         ),
         const SizedBox(height: 22),
 

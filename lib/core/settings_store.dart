@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'instrument.dart';
+
 enum AppLanguage { en, am }
 
 class SettingsStore extends ChangeNotifier {
   static const _langKey = 'kignit-lang';
   static const _themeKey = 'kignit-theme';
+  static const _instrumentKey = 'kignit-instrument';
   static const _onboardingKey = 'kignit-onboarding-seen';
   static String _coachKey(String tabName) => 'kignit-coach-$tabName';
 
   AppLanguage _language = AppLanguage.en;
   ThemeMode _themeMode = ThemeMode.light;
+  // Begena first, so nothing disappears for people who already use the library.
+  Instrument _instrument = Instrument.begena;
   bool _onboardingSeen = false;
   final Set<String> _seenCoaches = {};
 
@@ -18,6 +23,7 @@ class SettingsStore extends ChangeNotifier {
   bool get isAmharic => _language == AppLanguage.am;
   ThemeMode get themeMode => _themeMode;
   bool get isDark => _themeMode == ThemeMode.dark;
+  Instrument get instrument => _instrument;
   bool get onboardingSeen => _onboardingSeen;
 
   bool isCoachSeen(String tabName) => _seenCoaches.contains(tabName);
@@ -30,6 +36,10 @@ class SettingsStore extends ChangeNotifier {
 
       final themeStr = prefs.getString(_themeKey);
       _themeMode = themeStr == 'dark' ? ThemeMode.dark : ThemeMode.light;
+
+      _instrument = Instrument.values
+              .asNameMap()[prefs.getString(_instrumentKey)] ??
+          Instrument.begena;
 
       _onboardingSeen = prefs.getBool(_onboardingKey) ?? false;
       for (final tab in const [
@@ -67,6 +77,14 @@ class SettingsStore extends ChangeNotifier {
 
   Future<void> toggleTheme() =>
       setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark);
+
+  Future<void> setInstrument(Instrument instrument) async {
+    if (_instrument == instrument) return;
+    _instrument = instrument;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_instrumentKey, instrument.name);
+  }
 
   Future<void> completeOnboarding() async {
     if (_onboardingSeen) return;

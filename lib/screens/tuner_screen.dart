@@ -23,6 +23,7 @@ class TunerScreen extends StatefulWidget {
     this.onClearTargetSong,
     this.onTapTargetSong,
     this.globeKey,
+    this.instrumentSwitch,
     this.gaugeKey,
     this.startKey,
   });
@@ -35,6 +36,7 @@ class TunerScreen extends StatefulWidget {
   final VoidCallback? onClearTargetSong;
   final ValueChanged<BegenaSong>? onTapTargetSong;
   final Key? globeKey;
+  final Widget? instrumentSwitch;
   final Key? gaugeKey;
   final Key? startKey;
 
@@ -204,6 +206,7 @@ class _TunerScreenState extends State<TunerScreen>
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
           globeKey: widget.globeKey,
+          instrumentSwitch: widget.instrumentSwitch,
         ),
         if (song != null && songKignitMeta != null) ...[
           const SizedBox(height: 16),

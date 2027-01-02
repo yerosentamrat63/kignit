@@ -55,6 +55,7 @@ app.*.map.json
 /ml/begena/runs/
 /ml/begena/yt_search/
 /ml/begena/real_audio/
+/ml/begena/data_real*/
 /ml/begena/.venv/
 cookies.txt
 __pycache__/

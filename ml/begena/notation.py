@@ -33,7 +33,10 @@ DEGREE_TO_STRING = {v: k for k, v in STRING_TO_DEGREE.items()}
 
 # Semitone intervals of the five strings, per kignit (ascending from tonic).
 KIGNIT_INTERVALS = {
-    "selamta": [0, 2, 4, 7, 9],
+    # Same five pitches as tizita, but string 2 sits on a different one, so string 1
+    # is a semitone higher than in tizita. Measured on 17 real recordings of hymns the
+    # books call selamta (RESULTS.md); the app still has [0, 2, 4, 7, 9].
+    "selamta": [0, 2, 5, 7, 9],
     "tizita": [0, 2, 4, 7, 9],
     "tizita_minor": [0, 2, 3, 7, 8],
     "anchihoye": [0, 1, 5, 6, 9],
@@ -121,6 +124,8 @@ def load_notated_songs(underlines: bool = True, variants: bool = True) -> list[d
     data = json.loads(HYMNS_JSON.read_text(encoding="utf-8"))
     ul_path, var_path = DATA_DIR / "underlines.json", DATA_DIR / "notation_variants.json"
     ul = json.loads(ul_path.read_text(encoding="utf-8")) if underlines and ul_path.exists() else {}
+    fix_path = DATA_DIR / "kignit_fixes.json"
+    fixes = json.loads(fix_path.read_text(encoding="utf-8"))["fixes"] if fix_path.exists() else {}
     var = json.loads(var_path.read_text(encoding="utf-8")) if variants and var_path.exists() else {}
     songs = []
     for s in data["songs"]:
@@ -136,6 +141,8 @@ def load_notated_songs(underlines: bool = True, variants: bool = True) -> list[d
             vl = [l for l in (parse_line(x) for x in v["strings"]) if string_sequence(l)]
             if vl:
                 alt.append(vl)
+        if s["id"] in fixes:
+            s = {**s, "kignit": fixes[s["id"]]["kignit"]}
         songs.append({**s, "events": lines, "variant_events": alt})
     return songs
 
@@ -155,6 +162,9 @@ def transition_counts(songs: list[dict]) -> dict:
 
 
 if __name__ == "__main__":
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8")  # Amharic on a Windows console
     songs = load_notated_songs()
     n_plucks = sum(len(string_sequence(l)) for s in songs for l in s["events"])
     print(f"{len(songs)} notated songs, {sum(len(s['events']) for s in songs)} lines, {n_plucks} plucks (repeats expanded)")

@@ -14,3 +14,4 @@ scikit-learn
 pedalboard
 matplotlib
 yt-dlp[default]
+imageio-ffmpeg

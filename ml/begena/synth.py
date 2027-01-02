@@ -29,6 +29,48 @@ from numba import njit
 SR = 22050
 
 
+@dataclass(frozen=True)
+class Profile:
+    """Ranges the performance and recording chain are drawn from."""
+
+    tonic: tuple = (31.0, 50.0)  # midi of string 2
+    beat: tuple = (0.2, 0.55)  # s per pluck
+    buzz_p: tuple = (0.1, 0.25, 0.4, 0.25)  # P(buzz level 0, 0.5, 1, 1.5)
+    voice_p: float = 0.6
+    voice_db: tuple = (-12.0, 6.0)  # sung level relative to the begena
+    legato_p: float = 0.0  # P(the voice sings long phrases over several plucks)
+    choir_p: float = 0.0  # P(several singers)
+    lowcut_p: float = 0.5  # microphones and speakers that lose the lowest tones
+    lowcut_hz: tuple = (40.0, 180.0)
+    lowcut_stages: tuple = (1, 1)  # 6 dB/octave each
+    highcut_p: float = 0.5
+    highcut_hz: tuple = (1500.0, 9000.0)
+    noise_p: float = 0.6
+    snr_db: tuple = (15.0, 50.0)
+
+
+PROFILES = {
+    "v2": Profile(),
+    # Measured on real recordings of train-split hymns only (see RESULTS.md, v3).
+    "v3": Profile(
+        tonic=(35.0, 51.0),
+        beat=(0.28, 0.75),
+        buzz_p=(0.05, 0.15, 0.4, 0.4),
+        voice_p=0.8,
+        voice_db=(-10.0, 11.0),
+        legato_p=0.7,
+        choir_p=0.25,
+        lowcut_p=0.95,
+        lowcut_hz=(90.0, 300.0),
+        lowcut_stages=(1, 4),
+        highcut_p=0.35,
+        highcut_hz=(3000.0, 10000.0),
+        noise_p=0.8,
+        snr_db=(10.0, 45.0),
+    ),
+}
+
+
 # --------------------------------------------------------------------------
 # String model
 # --------------------------------------------------------------------------
@@ -253,13 +295,8 @@ def render_voice(
         env[a:b] = np.maximum(env[a:b], e)
         vowel_track.append((a, b, rng.choice(list(_VOWELS))))
     # portamento + vibrato
-    filled = f0.copy()
-    last = 0.0
-    for i in range(n):
-        if filled[i] > 0:
-            last = filled[i]
-        else:
-            filled[i] = last if last > 0 else 150.0
+    last = np.maximum.accumulate(np.where(f0 > 0, np.arange(n), -1))  # hold the last sung pitch
+    filled = np.where(last >= 0, f0[last], 150.0)
     k = int(0.03 * SR)
     filled = np.convolve(filled, np.ones(k) / k, mode="same")
     t = np.arange(n) / SR
@@ -277,6 +314,25 @@ def render_voice(
         out[a:b] += y
     out *= env
     return out
+
+
+def _legato_melody(labelled, octave, duration, rng):
+    """Sung phrases of 3-8 s with pauses; each note is held over 1-4 plucks."""
+    sung, i = [], 0
+    phrase_end = rng.uniform(3, 8)
+    while i < len(labelled):
+        k = int(rng.integers(1, 5))
+        on, m = labelled[i][0], labelled[i][2]
+        end = labelled[i + k][0] if i + k < len(labelled) else min(duration, on + 1.5)
+        if on > phrase_end:  # breath: the begena plays alone
+            rest = on + rng.uniform(1.0, 6.0)
+            while i < len(labelled) and labelled[i][0] < rest:
+                i += 1
+            phrase_end = rest + rng.uniform(3, 8)
+            continue
+        sung.append((max(0.0, on + rng.uniform(-0.05, 0.1)), end, round(m) + octave + rng.choice([0, 0, 0, 2, -1, 5])))
+        i += k
+    return sung
 
 
 # --------------------------------------------------------------------------
@@ -307,21 +363,20 @@ def perform(
     kignit: str,
     rng: np.random.Generator,
     max_duration: float = 30.0,
-    with_voice: float = 0.6,
+    profile: Profile = PROFILES["v2"],
 ) -> Rendered:
     """Render notation lines (lists of notation.Event) to begena audio + notes."""
     from notation import KIGNIT_INTERVALS
 
     intervals = KIGNIT_INTERVALS[kignit]
-    # Begena fundamentals ~50-150 Hz: tonic between G1 and D3
-    tonic = rng.uniform(31.0, 50.0)
+    tonic = rng.uniform(*profile.tonic)
     layout = "wrapped" if rng.random() < 0.35 else "ascending"
     pitches = _string_pitches(intervals, tonic, layout, rng)
 
-    beat = rng.uniform(0.2, 0.55)
+    beat = rng.uniform(*profile.beat)
     swing = rng.uniform(0.0, 0.12)
     base_amp = rng.uniform(0.4, 1.0)
-    buzz_level = rng.choice([0.0, 0.5, 1.0, 1.5], p=[0.1, 0.25, 0.4, 0.25])
+    buzz_level = rng.choice([0.0, 0.5, 1.0, 1.5], p=list(profile.buzz_p))
 
     voices = {}
     for s, m in pitches.items():
@@ -402,15 +457,22 @@ def perform(
     audio = render_voices(list(voices.values()) + list(symp.values()), duration, rng)
 
     # singing voice distractor, roughly following the plucked melody
-    if rng.random() < with_voice and labelled:
+    if rng.random() < profile.voice_p and labelled:
         octave = rng.choice([12.0, 24.0], p=[0.6, 0.4])
-        sung = []
-        for on, off, m, _ in sorted(labelled):
-            if rng.random() < 0.7:
-                sung.append((on + rng.uniform(-0.05, 0.1), on + rng.uniform(0.2, 0.9), round(m) + octave + rng.choice([0, 0, 0, 2, -1, 5])))
+        if profile.legato_p and rng.random() < profile.legato_p:
+            sung = _legato_melody(sorted(labelled), octave, duration, rng)
+        else:
+            sung = []
+            for on, off, m, _ in sorted(labelled):
+                if rng.random() < 0.7:
+                    sung.append((on + rng.uniform(-0.05, 0.1), on + rng.uniform(0.2, 0.9), round(m) + octave + rng.choice([0, 0, 0, 2, -1, 5])))
         v = render_voice(duration, sung, rng)
+        if profile.choir_p and rng.random() < profile.choir_p:
+            for _ in range(int(rng.integers(1, 4))):  # other singers: slightly late and out of tune
+                late, off_pitch = rng.uniform(-0.03, 0.08), rng.normal(0, 0.15) + rng.choice([0.0, 0.0, 12.0, -12.0])
+                v += rng.uniform(0.4, 1.0) * render_voice(duration, [(max(0.0, a + late), b + late, m + off_pitch) for a, b, m in sung], rng)
         if np.abs(v).max() > 0:
-            ratio_db = rng.uniform(-12, 6)  # voice level relative to begena
+            ratio_db = rng.uniform(*profile.voice_db)  # voice level relative to begena
             a_rms = np.sqrt(np.mean(audio**2)) + 1e-9
             v_rms = np.sqrt(np.mean(v**2)) + 1e-9
             audio = audio + v * (a_rms / v_rms) * 10 ** (ratio_db / 20)
@@ -435,7 +497,7 @@ def perform(
 # --------------------------------------------------------------------------
 # Audio augmentation (room, body, channel)
 # --------------------------------------------------------------------------
-def augment(audio: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+def augment(audio: np.ndarray, rng: np.random.Generator, profile: Profile = PROFILES["v2"]) -> np.ndarray:
     import pedalboard as pb
 
     fx = []
@@ -444,21 +506,24 @@ def augment(audio: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         fx.append(pb.PeakFilter(cutoff_frequency_hz=float(rng.uniform(70, 700)), gain_db=float(rng.uniform(-4, 9)), q=float(rng.uniform(0.7, 4))))
     if rng.random() < 0.5:
         fx.append(pb.Distortion(drive_db=float(rng.uniform(1, 8))))
-    if rng.random() < 0.5:  # phone / laptop mics cut the low fundamentals
-        fx.append(pb.HighpassFilter(cutoff_frequency_hz=float(rng.uniform(40, 180))))
-    if rng.random() < 0.5:
-        fx.append(pb.LowpassFilter(cutoff_frequency_hz=float(rng.uniform(1500, 9000))))
+    if rng.random() < profile.lowcut_p:  # phone / laptop mics cut the low fundamentals
+        cut = float(rng.uniform(*profile.lowcut_hz))
+        lo, hi = profile.lowcut_stages
+        for _ in range(lo if lo == hi else int(rng.integers(lo, hi + 1))):
+            fx.append(pb.HighpassFilter(cutoff_frequency_hz=cut))
+    if rng.random() < profile.highcut_p:
+        fx.append(pb.LowpassFilter(cutoff_frequency_hz=float(rng.uniform(*profile.highcut_hz))))
     if rng.random() < 0.6:
         fx.append(pb.Reverb(room_size=float(rng.uniform(0.1, 0.85)), wet_level=float(rng.uniform(0.05, 0.4)), dry_level=float(rng.uniform(0.6, 1.0)), damping=float(rng.uniform(0.2, 0.8))))
     board = pb.Pedalboard(fx)
     y = board(audio.astype(np.float32), SR)
     n = len(y)
-    if rng.random() < 0.6:  # white/pink noise at 15-50 dB SNR
+    if rng.random() < profile.noise_p:  # white/pink noise
         noise = rng.standard_normal(n)
         if rng.random() < 0.5:
             noise = np.cumsum(noise)
             noise -= np.convolve(noise, np.ones(2048) / 2048, mode="same")
-        snr = rng.uniform(15, 50)
+        snr = rng.uniform(*profile.snr_db)
         noise *= np.sqrt(np.mean(y**2) + 1e-12) / (np.sqrt(np.mean(noise**2)) + 1e-12) * 10 ** (-snr / 20)
         y = y + noise
     if rng.random() < 0.15:  # mains hum

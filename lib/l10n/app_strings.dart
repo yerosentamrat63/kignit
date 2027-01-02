@@ -1,4 +1,5 @@
 import '../core/ear_training.dart';
+import '../core/instrument.dart';
 import '../core/pitch.dart';
 
 class AppStrings {
@@ -13,6 +14,10 @@ class AppStrings {
   // Brand & Navigation
   String get brand => isAmharic ? 'ቅኝት' : 'Kignit';
   String get langLabel => isAmharic ? 'ቋንቋ' : 'Language';
+  String instrumentName(Instrument i) => switch (i) {
+        Instrument.kirar => isAmharic ? 'ክራር' : 'Kirar',
+        Instrument.begena => isAmharic ? 'በገና' : 'Begena',
+      };
   String get navDetector => isAmharic ? 'ፈላጊ' : 'Detector';
   String get navLibrary => isAmharic ? 'መዝሙር' : 'Library';
   String get navScales => isAmharic ? 'ቅኝቶች' : 'Scales';
@@ -219,6 +224,12 @@ class AppStrings {
   String get coachLangBody => isAmharic
       ? 'የመተግበሪያውን ቋንቋ በማንኛውም ጊዜ መቀየር ይችላሉ።'
       : 'Change the app language any time.';
+
+  String get coachInstrumentTitle =>
+      isAmharic ? 'መሣሪያዎን ይምረጡ' : 'Pick your instrument';
+  String get coachInstrumentBody => isAmharic
+      ? 'በገና ሲመርጡ የመዝሙር ስብስቡና የክር ቁጥር ማውጫው ይታያሉ፤ የጆሮ ልምምዱም በበገና ድምፅ ይሆናል።'
+      : 'Begena adds the hymn library and string numbers, and ear training plays a begena sound.';
 
   ({String name, String desc}) get dockSummaryDetector => isAmharic
       ? (name: 'ፈላጊ', desc: 'የመዝሙሩን ቅኝት ይለዩ')
@@ -486,6 +497,10 @@ class AppStrings {
         .join('  ');
   }
 
+  /// The recording's licence (CC BY) asks for this.
+  String get begenaSoundCredit => isAmharic
+      ? 'የበገና ድምፅ፦ ዓለሙ አጋ፣ “The Harp of King David” (Vincent Moon እና Jacob Kirkegaard፣ CC BY)'
+      : 'Begena sound: Alemu Aga, from “The Harp of King David” by Vincent Moon and Jacob Kirkegaard (CC BY), edited';
   String get earPitchLabel => isAmharic ? 'የድምፅ ከፍታ' : 'Pitch';
   String earPitchName(TonePitch pitch) => switch (pitch) {
         TonePitch.low => isAmharic ? 'ዝቅተኛ' : 'Low',

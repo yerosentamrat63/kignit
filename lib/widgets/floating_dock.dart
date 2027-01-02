@@ -11,12 +11,16 @@ class FloatingDock extends StatelessWidget {
     required this.activeTab,
     required this.onSelect,
     required this.strings,
+    this.showLibrary = true,
     this.dockKey,
   });
 
   final KignitTab activeTab;
   final ValueChanged<KignitTab> onSelect;
   final AppStrings strings;
+
+  /// The hymn library is for begena only.
+  final bool showLibrary;
   final Key? dockKey;
 
   @override
@@ -26,7 +30,7 @@ class FloatingDock extends StatelessWidget {
 
     final items = [
       (KignitTab.detector, strings.navDetector),
-      (KignitTab.library, strings.navLibrary),
+      if (showLibrary) (KignitTab.library, strings.navLibrary),
       (KignitTab.scales, strings.navScales),
       (KignitTab.tuner, strings.navTuner),
       (KignitTab.history, strings.navHistory),

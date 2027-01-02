@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/ear_training.dart';
+import '../core/instrument.dart';
 import '../core/pitch.dart';
 import '../core/pluck_synth.dart';
 import '../l10n/app_strings.dart';
@@ -24,11 +25,13 @@ class EarTrainingScreen extends StatelessWidget {
     required this.strings,
     required this.progress,
     required this.player,
+    required this.instrument,
   });
 
   final AppStrings strings;
   final EarProgressStore progress;
   final TonePlayer player;
+  final Instrument instrument;
 
   void _push(BuildContext context, Widget page) => Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => page));
@@ -86,6 +89,7 @@ class EarTrainingScreen extends StatelessWidget {
                     strings: s,
                     progress: progress,
                     player: player,
+                    instrument: instrument,
                   ),
                 ),
               ),
@@ -100,6 +104,14 @@ class EarTrainingScreen extends StatelessWidget {
       builder: (context, _) => EarPage(
         title: s.earTitle,
         backLabel: s.backLabel,
+        trailing: Text(
+          s.instrumentName(instrument),
+          style: KignitTheme.mono(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: c.mute,
+          ),
+        ),
         children: [
           Text(
             s.earLead,
@@ -112,16 +124,28 @@ class EarTrainingScreen extends StatelessWidget {
             onPressed: () =>
                 _push(
               context,
-              EarExploreScreen(strings: s, progress: progress, player: player),
+              EarExploreScreen(
+                strings: s,
+                progress: progress,
+                player: player,
+                instrument: instrument,
+              ),
             ),
           ),
           const SizedBox(height: 14),
           TonePitchPicker(
             strings: s,
             store: progress,
+            instrument: instrument,
             onChanged: () => unawaited(
               player
-                  .play(progress.atChosenPitch(const [PluckedNote(60, 0)]))
+                  .play(
+                    progress.atChosenPitch(
+                      const [PluckedNote(60, 0)],
+                      instrument,
+                    ),
+                    instrument,
+                  )
                   .catchError((Object _) => false),
             ),
           ),
@@ -129,6 +153,14 @@ class EarTrainingScreen extends StatelessWidget {
           lessons(LessonKind.tone),
           section(s.earKignitSection, s.earKignitSectionBody),
           lessons(LessonKind.kignit),
+          if (instrument == Instrument.begena) ...[
+            const SizedBox(height: 18),
+            Text(
+              s.begenaSoundCredit,
+              style:
+                  KignitTheme.mono(fontSize: 11, color: c.mute, height: 1.5),
+            ),
+          ],
         ],
       ),
     );
@@ -207,11 +239,13 @@ class EarExploreScreen extends StatefulWidget {
     required this.strings,
     required this.progress,
     required this.player,
+    required this.instrument,
   });
 
   final AppStrings strings;
   final EarProgressStore progress;
   final TonePlayer player;
+  final Instrument instrument;
 
   @override
   State<EarExploreScreen> createState() => _EarExploreScreenState();
@@ -229,6 +263,9 @@ class _EarExploreScreenState extends State<EarExploreScreen>
 
   @override
   EarProgressStore get earStore => widget.progress;
+
+  @override
+  Instrument get instrument => widget.instrument;
 
   @override
   void initState() {
@@ -344,6 +381,7 @@ class _EarExploreScreenState extends State<EarExploreScreen>
         TonePitchPicker(
           strings: s,
           store: widget.progress,
+          instrument: widget.instrument,
           onChanged: () =>
               playNotes(playSteps(_kignit, kScaleUpDown, _tonicMidi)),
         ),
@@ -453,6 +491,7 @@ class EarQuizScreen extends StatefulWidget {
     required this.strings,
     required this.progress,
     required this.player,
+    required this.instrument,
     this.random,
   });
 
@@ -460,6 +499,7 @@ class EarQuizScreen extends StatefulWidget {
   final AppStrings strings;
   final EarProgressStore progress;
   final TonePlayer player;
+  final Instrument instrument;
   final math.Random? random;
 
   @override
@@ -485,6 +525,9 @@ class _EarQuizScreenState extends State<EarQuizScreen>
 
   @override
   EarProgressStore get earStore => widget.progress;
+
+  @override
+  Instrument get instrument => widget.instrument;
 
   @override
   void initState() {
@@ -688,6 +731,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
         TonePitchPicker(
           strings: s,
           store: widget.progress,
+          instrument: widget.instrument,
           onChanged: () => _playOption(
               answered ? _heard ?? _question.answer : _question.answer),
         ),

@@ -16,6 +16,7 @@ class KignitHeader extends StatelessWidget {
     required this.onLanguageTap,
     required this.langSemanticLabel,
     this.globeKey,
+    this.instrumentSwitch,
   });
 
   final bool showBrand;
@@ -28,6 +29,7 @@ class KignitHeader extends StatelessWidget {
   final VoidCallback onLanguageTap;
   final String langSemanticLabel;
   final Key? globeKey;
+  final Widget? instrumentSwitch;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +68,18 @@ class KignitHeader extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                     color: c.mute,
                     letterSpacing: isAmharic ? 0.6 : 1.76,
+                  ),
+                ),
+              if (instrumentSwitch != null)
+                // Shrinks instead of overflowing on small phones and large text.
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: instrumentSwitch,
+                    ),
                   ),
                 ),
               Semantics(

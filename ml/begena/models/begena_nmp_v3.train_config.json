@@ -1,0 +1,19 @@
+{
+  "data": "data_synth_v3",
+  "out": "runs/ft2_-1",
+  "init": "pretrained",
+  "init_weights": "runs/v3/best.weights.h5",
+  "real": "data_real2",
+  "real_frac": 0.5,
+  "band_frac": 0.25,
+  "hold_fold": -1,
+  "steps": 1500,
+  "steps_per_epoch": 250,
+  "batch": 16,
+  "lr": 0.0005,
+  "positive_onset_weight": 0.5,
+  "unweighted_onset": false,
+  "seed": 0,
+  "train_seconds": 1569.2809069156647,
+  "averaged_with": "runs/v3/best.weights.h5 (synthetic-only v3; average_weights.py)"
+}

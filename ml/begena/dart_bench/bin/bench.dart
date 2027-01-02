@@ -26,7 +26,7 @@ void main(List<String> args) {
     final samples = bytes.buffer.asFloat32List(bytes.offsetInBytes, bytes.lengthInBytes ~/ 4);
     final sr = it['sr'] as int;
     final res = <String, dynamic>{'file': it['file']};
-    for (final mode in ['oracle', 'auto']) {
+    for (final mode in (it['modes'] as List?) ?? const ['oracle', 'auto']) {
       final known = mode == 'oracle'
           ? KignitMatch(kignit: templateFor(it['kignit'] as String), tonic: it['tonic'] as int, score: 1)
           : null;

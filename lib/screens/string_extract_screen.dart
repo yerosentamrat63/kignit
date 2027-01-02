@@ -8,6 +8,7 @@ import '../core/begena_string_extractor.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../services/audio_input_service.dart';
+import '../services/begena_note_model.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/kignit_notice.dart';
 
@@ -44,6 +45,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   String? _error;
 
   StringExtractionResult? _result;
+  late final Future<BegenaNoteFinder?> _noteFinder = loadBegenaNoteFinder();
 
   @override
   void initState() {
@@ -58,6 +60,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
         sampleRate: widget.audio.sampleRate,
         knownMatch: widget.knownMatch,
         ordering: _ordering,
+        findNotes: await _noteFinder,
         onProgress: (stage, pct) {
           if (!mounted || _cancelled) return;
           setState(() {
@@ -79,18 +82,10 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
     }
   }
 
-  Future<void> _toggleOrdering(BegenaStringOrdering next) async {
-    setState(() => _ordering = next);
-    final extracted = await extractBegenaStringsInIsolate(
-      samples: widget.audio.samples,
-      sampleRate: widget.audio.sampleRate,
-      knownMatch: _result?.kignitMatch ?? widget.knownMatch,
-      ordering: next,
-      onProgress: (_, _) {},
-    );
-    if (!mounted) return;
+  void _toggleOrdering(BegenaStringOrdering next) {
     setState(() {
-      _result = extracted;
+      _ordering = next;
+      _result = _result?.withOrdering(next);
       _savedToLibrary = false;
     });
   }

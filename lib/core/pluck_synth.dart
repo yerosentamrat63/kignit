@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'begena_plucks.dart';
+
 const int kSynthSampleRate = 44100;
 
 class PluckedNote {
@@ -13,16 +15,27 @@ class PluckedNote {
 
 double midiToHz(double midi) => 440.0 * math.pow(2, (midi - 69) / 12);
 
-/// Renders plucked strings (Karplus-Strong: a string shape plus a little noise,
-/// circulating in a delay line one period long) and returns 16-bit mono PCM.
-Int16List renderPlucks(List<PluckedNote> notes) {
+/// Renders plucked strings as 16-bit mono PCM: a begena's when [begena] is
+/// given, a kirar's otherwise.
+Int16List renderPlucks(List<PluckedNote> notes, {BegenaPlucks? begena}) {
   if (notes.isEmpty) return Int16List(0);
+  int samples(double seconds) => (seconds * kSynthSampleRate).floor();
+  // Melodies come back to the same few tones, so each is made once.
+  final made = <(double, double), Float64List>{};
+  Float64List soundOf(PluckedNote n) => made[(n.midi, n.ringSeconds)] ??=
+      // A begena string rings until it is plucked again, so its own length counts.
+      begena?.at(n.midi, kSynthSampleRate) ??
+          _kirarPluck(midiToHz(n.midi), samples(n.ringSeconds));
   final total = notes
-      .map((n) => ((n.startSeconds + n.ringSeconds) * kSynthSampleRate).ceil())
+      .map((n) => samples(n.startSeconds) + soundOf(n).length)
       .reduce(math.max);
   final mix = Float64List(total);
   for (final n in notes) {
-    _addPluck(mix, n);
+    final sound = soundOf(n);
+    final start = samples(n.startSeconds);
+    for (var i = 0; i < sound.length; i++) {
+      mix[start + i] += sound[i];
+    }
   }
 
   var peak = 1e-9;
@@ -36,10 +49,10 @@ Int16List renderPlucks(List<PluckedNote> notes) {
   return out;
 }
 
-void _addPluck(Float64List mix, PluckedNote note) {
-  final period = kSynthSampleRate / midiToHz(note.midi);
-  final length = (note.ringSeconds * kSynthSampleRate).floor();
-  final start = (note.startSeconds * kSynthSampleRate).floor();
+/// A light string (Karplus-Strong: a string shape plus a little noise,
+/// circulating in a delay line one period long).
+Float64List _kirarPluck(double pitch, int length) {
+  final period = kSynthSampleRate / pitch;
   final y = Float64List(length);
 
   // Same seed for every pluck, so notes differ in pitch only.
@@ -84,12 +97,18 @@ void _addPluck(Float64List mix, PluckedNote note) {
     y[i] = lastOut;
   }
 
-  const fadeIn = 60;
-  final fadeOut = math.min(length, (0.08 * kSynthSampleRate).floor());
-  for (var i = 0; i < length && start + i < mix.length; i++) {
-    var g = 1.0;
-    if (i < fadeIn) g = i / fadeIn;
-    if (i > length - fadeOut) g *= (length - i) / fadeOut;
-    mix[start + i] += y[i] * g;
+  _fadeEnds(y, fadeInSamples: 60, fadeOutSeconds: 0.08);
+  return y;
+}
+
+void _fadeEnds(
+  Float64List y, {
+  required int fadeInSamples,
+  required double fadeOutSeconds,
+}) {
+  final fadeOut = math.min(y.length, (fadeOutSeconds * kSynthSampleRate).floor());
+  for (var i = 0; i < y.length; i++) {
+    if (i < fadeInSamples) y[i] *= i / fadeInSamples;
+    if (i > y.length - fadeOut) y[i] *= (y.length - i) / fadeOut;
   }
 }

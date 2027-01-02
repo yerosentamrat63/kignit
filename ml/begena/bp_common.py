@@ -13,7 +13,9 @@ from pathlib import Path
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 
 import numpy as np
+import scipy.signal
 import tensorflow as tf
+from numba import njit
 
 import basic_pitch
 from basic_pitch import models as bp_models
@@ -29,11 +31,21 @@ from basic_pitch.inference import unwrap_output, window_audio_file
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from notation import DEGREE_TO_STRING, KIGNIT_INTERVALS  # noqa: E402
 
+if os.sep == "\\":
+    # Keras 2.15 builds the paths inside .weights.h5 files with os.sep, so on
+    # Windows it can't read files saved on Linux (and saves unreadable ones).
+    from keras.src.saving.saving_lib import H5IOStore
+
+    for _name in ("get", "make"):
+        _orig = getattr(H5IOStore, _name)
+        setattr(H5IOStore, _name, lambda self, path, _orig=_orig: _orig(self, path.replace("\\", "/")))
+
 PRETRAINED_DIR = Path(basic_pitch.__file__).parent / "saved_models" / "icassp_2022" / "nmp"
 N_OVERLAP_FRAMES = 30
 
 
 def build_model(pretrained: bool = True) -> tf.keras.Model:
+    tf.keras.backend.reset_uids()  # layer names must match the SavedModel's, also for a 2nd model
     model = bp_models.model()
     if pretrained:
         sm = tf.saved_model.load(str(PRETRAINED_DIR))
@@ -74,18 +86,81 @@ def dedupe_notes(notes, window_s: float):
     return sorted(kept)
 
 
+@njit(cache=True)
+def _clear(energy, i, f):
+    energy[i, f] = 0
+    if f < energy.shape[1] - 1:
+        energy[i, f + 1] = 0
+    if f > 0:
+        energy[i, f - 1] = 0
+
+
+@njit(cache=True)
+def _decode(energy, on_t, on_f, order, frame_thresh, min_len, tol=11):
+    """Basic Pitch's note decoding: onset peaks, then leftover energy ("melodia").
+
+    ``energy`` (frames x pitches) is consumed. ``order`` lists the cells above
+    ``frame_thresh``, loudest first. Energy only ever drops to 0, so walking this
+    list once visits the same maxima as Basic Pitch's repeated full argmax.
+    """
+    n, nf = energy.shape
+    notes = []
+    for t, f in zip(on_t, on_f):
+        if t >= n - 1:
+            continue
+        i, k = t + 1, 0
+        while i < n - 1 and k < tol:
+            k = k + 1 if energy[i, f] < frame_thresh else 0
+            i += 1
+        i -= k
+        if i - t <= min_len:
+            continue
+        for q in range(t, i):
+            _clear(energy, q, f)
+        notes.append((t, i, f))
+    for c in order:
+        mid, f = c // nf, c % nf
+        if energy[mid, f] == 0:
+            continue
+        energy[mid, f] = 0
+        i, k = mid + 1, 0
+        while i < n - 1 and k < tol:
+            k = k + 1 if energy[i, f] < frame_thresh else 0
+            _clear(energy, i, f)
+            i += 1
+        end = i - 1 - k
+        i, k = mid - 1, 0
+        while i > 0 and k < tol:
+            k = k + 1 if energy[i, f] < frame_thresh else 0
+            _clear(energy, i, f)
+            i -= 1
+        start = i + 1 + k
+        if end - start > min_len:
+            notes.append((start, end, f))
+    return notes
+
+
 def output_to_notes(out: dict, onset_thresh=0.5, frame_thresh=0.3, min_note_ms=58.0, merge_s=0.0):
-    """Model output -> list of (onset_s, offset_s, midi_int, amplitude)."""
+    """Model output -> list of (onset_s, offset_s, midi_int, amplitude).
+
+    Same notes as ``note_creation.model_output_to_notes`` (checked by
+    ``test_decode.py``), without its full-song rescan per note.
+    """
     min_len = int(np.round(min_note_ms / 1000 * (AUDIO_SAMPLE_RATE / FFT_HOP)))
-    _, events = note_creation.model_output_to_notes(
-        out,
-        onset_thresh=onset_thresh,
-        frame_thresh=frame_thresh,
-        min_note_len=min_len,
-        melodia_trick=True,
-        include_pitch_bends=False,
+    frames = out["note"]
+    onsets = note_creation.get_infered_onsets(out["onset"], frames)
+    peaks = np.zeros(onsets.shape)
+    idx = scipy.signal.argrelmax(onsets, axis=0)
+    peaks[idx] = onsets[idx]
+    on_t, on_f = (x[::-1].copy() for x in np.where(peaks >= onset_thresh))
+    energy = frames.astype(np.float64)
+    cells = np.flatnonzero(energy.ravel() > frame_thresh)
+    order = cells[np.argsort(-energy.ravel()[cells], kind="stable")]
+    times = note_creation.model_frames_to_time(out["contour"].shape[0])
+    notes = sorted(
+        (float(times[a]), float(times[b]), int(f) + note_creation.MIDI_OFFSET, float(np.mean(frames[a:b, f])))
+        for a, b, f in _decode(energy, on_t, on_f, order, frame_thresh, min_len)
     )
-    notes = sorted((float(s), float(e), int(p), float(a)) for s, e, p, a, _ in events)
     return dedupe_notes(notes, merge_s)
 
 

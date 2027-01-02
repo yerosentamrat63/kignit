@@ -2,8 +2,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kignit/core/begena_plucks.dart';
 import 'package:kignit/core/ear_training.dart';
+import 'package:kignit/core/instrument.dart';
 import 'package:kignit/core/pitch.dart';
 import 'package:kignit/core/pluck_synth.dart';
 import 'package:kignit/l10n/app_strings.dart';
@@ -14,11 +17,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeTonePlayer implements TonePlayer {
   final List<List<PluckedNote>> played = [];
+  final List<Instrument> instruments = [];
   bool audible = true;
 
   @override
-  Future<bool> play(List<PluckedNote> notes) async {
+  Future<bool> play(List<PluckedNote> notes, Instrument instrument) async {
     played.add(notes);
+    instruments.add(instrument);
     return audible;
   }
 
@@ -34,6 +39,11 @@ Float64List _window(Int16List pcm, double atSeconds, [int length = 4096]) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  late BegenaPlucks begena;
+  setUpAll(() async {
+    begena = BegenaPlucks.fromWav(await rootBundle.load(kBegenaPlucksAsset));
+  });
 
   group('plucked string sound', () {
     test('every note used in lessons is in tune', () {
@@ -54,11 +64,67 @@ void main() {
       }
     });
 
+    test('every begena note used in lessons is in tune and rings', () {
+      for (var midi = 31; midi <= 64; midi++) {
+        final pcm =
+            renderPlucks([PluckedNote(midi.toDouble(), 0)], begena: begena);
+        final sound = _window(pcm, 0.2, 12000);
+        final period = kSynthSampleRate / midiToHz(midi.toDouble());
+
+        // How badly the sound matches itself [lag] samples later: 0 is perfect.
+        double mismatch(double lag) {
+          final whole = lag.floor();
+          final part = lag - whole;
+          var diff = 0.0;
+          var power = 0.0;
+          for (var i = 0; i < 9000; i++) {
+            final later = sound[i + whole] * (1 - part) +
+                sound[i + whole + 1] * part;
+            diff += (sound[i] - later) * (sound[i] - later);
+            power += sound[i] * sound[i] + later * later;
+          }
+          return diff / power;
+        }
+
+        var best = 0;
+        for (var cents = -40; cents <= 40; cents++) {
+          if (mismatch(period * math.pow(2, cents / 1200)) <
+              mismatch(period * math.pow(2, best / 1200))) {
+            best = cents;
+          }
+        }
+        expect(best.abs(), lessThan(10), reason: 'midi $midi is off pitch');
+        // Strong overtones belong to a begena, but must not pass for the note.
+        for (var k = 2; k <= 5; k++) {
+          expect(mismatch(period / k) - mismatch(period), greaterThan(0.3),
+              reason: 'midi $midi could be heard as its overtone $k');
+        }
+
+        double level(double at) =>
+            _window(pcm, at, 2048).map((v) => v.abs()).reduce(math.max);
+        expect(level(0.5) / level(0.03), greaterThan(0.15),
+            reason: 'midi $midi fades too fast');
+      }
+    });
+
     test('stays within range and ends silently', () {
-      final pcm = renderPlucks(playSteps(kignits.first, kScaleUpDown, 60));
-      final peak = pcm.map((v) => v.abs()).reduce(math.max);
-      expect(peak, inInclusiveRange(20000, 32767));
-      expect(pcm.last.abs(), lessThan(50));
+      for (final plucks in [null, begena]) {
+        final pcm = renderPlucks(
+          playSteps(kignits.first, kScaleUpDown, 48),
+          begena: plucks,
+        );
+        final peak = pcm.map((v) => v.abs()).reduce(math.max);
+        expect(peak, inInclusiveRange(20000, 32767));
+        expect(pcm.last.abs(), lessThan(50));
+      }
+    });
+
+    test('kirar and begena sound different', () {
+      const note = [PluckedNote(55, 0)];
+      expect(
+        renderPlucks(note, begena: begena).take(20000),
+        isNot(orderedEquals(renderPlucks(note).take(20000))),
+      );
     });
   });
 
@@ -110,21 +176,31 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final store = EarProgressStore();
     await store.load();
-    expect(store.pitch, TonePitch.medium);
-    await store.setPitch(TonePitch.high);
-    final moved = store.atChosenPitch(const [PluckedNote(64, 1.5)]).single;
+    expect(store.pitchOf(Instrument.kirar), TonePitch.medium);
+    await store.setPitch(Instrument.kirar, TonePitch.high);
+    const note = [PluckedNote(64, 1.5)];
+    final moved = store.atChosenPitch(note, Instrument.kirar).single;
     expect(moved.midi, 88);
+    // The begena keeps its own choice, and starts where one is really tuned.
+    expect(store.pitchOf(Instrument.begena), TonePitch.low);
+    expect(store.atChosenPitch(note, Instrument.begena).single.midi, 40);
+    await store.setPitch(Instrument.begena, TonePitch.medium);
     expect(moved.startSeconds, 1.5);
     final reopened = EarProgressStore();
     await reopened.load();
-    expect(reopened.pitch, TonePitch.high);
+    expect(reopened.pitchOf(Instrument.kirar), TonePitch.high);
+    expect(reopened.pitchOf(Instrument.begena), TonePitch.medium);
   });
 
   group('quiz', () {
     late FakeTonePlayer player;
     late EarProgressStore progress;
 
-    Future<void> open(WidgetTester tester, EarLesson lesson) async {
+    Future<void> open(
+      WidgetTester tester,
+      EarLesson lesson, {
+      Instrument instrument = Instrument.kirar,
+    }) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -138,6 +214,7 @@ void main() {
           strings: AppStrings.of(false),
           progress: progress,
           player: player,
+          instrument: instrument,
           random: math.Random(1),
         ),
       ));
@@ -183,6 +260,14 @@ void main() {
       expect(player.played, hasLength(2));
       expect(player.played.last.first.midi, 84);
       expect(find.textContaining('Correct!'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('on begena the questions use the begena sound, lower down',
+        (tester) async {
+      await open(tester, earLessons.first, instrument: Instrument.begena);
+      expect(player.instruments, [Instrument.begena]);
+      expect(player.played.last.first.midi, 36);
       await tester.pumpWidget(const SizedBox());
     });
 

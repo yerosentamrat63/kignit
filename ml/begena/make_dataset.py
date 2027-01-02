@@ -24,7 +24,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from notation import KIGNIT_INTERVALS, Event, load_notated_songs, transition_counts  # noqa: E402
-from synth import SR, augment, perform  # noqa: E402
+from synth import PROFILES, SR, augment, perform  # noqa: E402
 
 KIGNITS = list(KIGNIT_INTERVALS)
 
@@ -61,7 +61,7 @@ def sample_phrase_lines(trans: np.ndarray, rng: np.random.Generator) -> list:
 
 
 def _job(args):
-    out_dir, split, idx, seed, song, trans, mode, clean_frac = args
+    out_dir, split, idx, seed, song, trans, mode, clean_frac, profile = args
     rng = np.random.default_rng(seed)
     if mode == "song":
         lines = song["events"]
@@ -82,14 +82,14 @@ def _job(args):
         kignit = str(rng.choice(KIGNITS))
         src = "markov"
     max_dur = 60.0 if mode == "full" else float(rng.uniform(12, 30))
-    r = perform(lines, kignit, rng, max_duration=max_dur, with_voice=0.6)
+    r = perform(lines, kignit, rng, max_duration=max_dur, profile=PROFILES[profile])
     aug = rng.random() >= clean_frac if split == "train" else rng.random() < 0.8
-    audio = augment(r.audio, rng) if aug else r.audio
+    audio = augment(r.audio, rng, PROFILES[profile]) if aug else r.audio
     notes = np.array(
         [(on, off, m, s) for (on, off, m), s in zip(r.notes, r.meta["strings_seq"])],
         dtype=np.float32,
     ).reshape(-1, 4)
-    meta = {**r.meta, "source": src, "mode": mode, "augmented": bool(aug), "seed": seed}
+    meta = {**r.meta, "source": src, "mode": mode, "augmented": bool(aug), "seed": seed, "profile": profile}
     path = Path(out_dir) / split / f"{split}_{idx:05d}.npz"
     np.savez(
         path,
@@ -110,6 +110,7 @@ def main():
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--clean_frac", type=float, default=0.2, help="share of un-augmented train clips")
+    ap.add_argument("--profile", default="v2", choices=list(PROFILES), help="synth.PROFILES entry to draw from")
     ap.add_argument("--splits", default="train,val,test", help="which splits to render")
     a = ap.parse_args()
 
@@ -130,14 +131,14 @@ def main():
     for sp, n in (("train", a.train), ("val", a.val)):
         for i in range(n):
             if rng.random() < a.markov_frac:
-                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), None, trans, "markov", a.clean_frac))
+                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), None, trans, "markov", a.clean_frac, a.profile))
             else:
                 song = by_split[sp][int(rng.integers(len(by_split[sp])))]
-                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), song, trans, "song", a.clean_frac))
+                jobs.append((a.out, sp, i, int(rng.integers(1 << 31)), song, trans, "song", a.clean_frac, a.profile))
     i = 0
     for song in by_split["test"]:
         for _ in range(a.test_variants):
-            jobs.append((a.out, "test", i, int(rng.integers(1 << 31)), song, trans, "full", a.clean_frac))
+            jobs.append((a.out, "test", i, int(rng.integers(1 << 31)), song, trans, "full", a.clean_frac, a.profile))
             i += 1
     keep = set(a.splits.split(","))
     jobs = [j for j in jobs if j[1] in keep]

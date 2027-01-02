@@ -4,7 +4,7 @@ This file carries over the goal, decisions and state from the cloud session
 that built `ml/begena/`, so a Claude Code session on your own computer can
 pick up where it stopped. Start that session in the repo with:
 
-> Read ml/begena/HANDOFF.md, ml/begena/README.md and ml/begena/RESULTS.md, then continue from "Next steps".
+> Read ml/begena/HANDOFF.md, ml/begena/README.md and ml/begena/RESULTS.md, then continue from "Not done".
 
 ## Goal
 
@@ -13,27 +13,18 @@ the notation in `assets/data/begena_hymns.json`) with a model small enough
 for the phone, starting with begena. The hymn list with string numbers is the
 training signal.
 
-## Where things stand
+## Where things stand (1 January 2027)
 
-* **Pipeline done** (`ml/begena/`): notation parser → physical-model begena
-  synthesizer → synthetic dataset → fine-tuned Spotify Basic Pitch → evaluation
-  → TFLite export. See README.md for the file table.
-* **Models** (`models/`, 177 KiB each, same I/O as Basic Pitch's `nmp.tflite`):
-  **`begena_nmp_v2.tflite` (best, default)**, `begena_nmp_v1.tflite`,
-  `begena_nmp_v1_scratch.tflite`. Decode with onset 0.9, frame 0.7, merge 0.15 s.
-* **Synthetic results** (25 held-out hymns, string error rate with the tonic
-  estimated): app's current DSP extractor 0.569 → zero-shot Basic Pitch 0.398 →
-  v1 0.274 → **v2 0.244**. Pretrained vs scratch init: no significant difference on
-  synthetic data. Full tables in RESULTS.md.
-* **v2 data** (from the hymn-book PDFs): the books underline some digits
-  (3.6%, nearly always a single phrase-final note; no legend in the books, read
-  as held/let-ring → used for timing only). `extract_underlines.py` recovers
-  them into `data/underlines.json`; `data/notation_variants.json` holds 19
-  alternative notations of 18 hymns from other books; 20% of train clips are
-  now un-augmented. This gave v2 (significantly better than v1, see RESULTS.md).
-* **Not done — the reason for moving to your machine:** evaluation on *real*
-  recordings. YouTube blocks downloads from cloud IPs without sign-in. On your
-  computer yt-dlp can use your browser's existing YouTube sign-in.
+* **All five steps below are done.** v3 is trained on calibrated synthetic audio plus
+  56 minutes of real playing, scored on 70 real recordings, and runs in the app. Line error
+  0.282 against 0.322 for the app's old extractor. Tables and method: RESULTS.md.
+* The app has a Kirar / Begena switch. The library and string extraction show only on
+  Begena, and ear training plays the chosen instrument's sound.
+* **Not done:**
+  - selamta in the app: the recordings say C D F G A, the app's library says C D E G A and
+    its detector has no selamta. Waiting for a begena player to confirm by ear;
+  - choosing the scale from the model's notes, the biggest gain left;
+  - h295, h268, h230 and h257 need a listen: are they begena?
 
 ## Setup on your machine
 
@@ -60,7 +51,7 @@ python make_dataset.py --out data_synth_v2 --train 4000 --val 300   # v2 data (n
 The hymn-book PDFs go in `Mezmurs/` at the repo root (git-ignored) if you want
 to re-run `extract_underlines.py` or `tool/parse_begena_pdfs.py`.
 
-## Next steps (in order)
+## The five steps (done; commands kept for repeating them)
 
 1. **Download real recordings** of the matched hymns (100 candidates in
    `data/real_manifest.json`, 76 high/medium confidence). Sign in to YouTube in
@@ -85,7 +76,7 @@ to re-run `extract_underlines.py` or `tool/parse_begena_pdfs.py`.
 4. **Notation-aligned pseudo-labels:** transcribe real recordings, align with
    the hymn notation (semi-global alignment as in `eval_real.py`), keep
    confident alignments as training labels, fine-tune on real + synthetic.
-5. **App integration:** `tflite_flutter`, 2 s windows at 22.05 kHz (the CQT is
+5. **App integration:** `flutter_litert` (`tflite_flutter` is discontinued), 2 s windows at 22.05 kHz (the CQT is
    inside the model), port decoding (onset peaks + frame tracking + 0.15 s merge)
    and the kignit→string mapping (`bp_common.notes_to_strings_estimated`) to
    Dart; keep `lib/core/begena_string_extractor.dart` as fallback.

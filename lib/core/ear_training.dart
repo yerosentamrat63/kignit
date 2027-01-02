@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'instrument.dart';
 import 'pitch.dart';
 import 'pluck_synth.dart';
 
@@ -139,36 +140,61 @@ List<EarQuestion> buildQuestions(EarLesson lesson, math.Random rng) {
 
 /// How high the played tones are. Whole octaves only, so C is still C.
 enum TonePitch {
-  low(0),
-  medium(12),
-  high(24);
+  low,
+  medium,
+  high;
 
-  const TonePitch(this.semitones);
-  final int semitones;
+  /// The choices offered for [instrument].
+  static List<TonePitch> choicesFor(Instrument instrument) =>
+      switch (instrument) {
+        Instrument.kirar => values,
+        // Two octaves up no longer sounds like a begena.
+        Instrument.begena => const [low, medium],
+      };
+
+  static TonePitch usualFor(Instrument instrument) => switch (instrument) {
+        Instrument.kirar => medium,
+        // Where a begena is really tuned: its strings are about 50-105 Hz.
+        Instrument.begena => low,
+      };
+
+  /// Begena strings are about two octaves lower than the kirar's.
+  int semitonesFor(Instrument instrument) =>
+      12 * index - (instrument == Instrument.begena ? 24 : 0);
 }
 
 /// Best score per lesson and the chosen pitch, kept on the phone.
 class EarProgressStore extends ChangeNotifier {
   static const _key = 'kignit-ear-best';
-  static const _pitchKey = 'kignit-ear-pitch';
+  static String _pitchKey(Instrument instrument) => switch (instrument) {
+        Instrument.kirar => 'kignit-ear-pitch',
+        Instrument.begena => 'kignit-ear-pitch-begena',
+      };
 
   Map<String, int> _best = {};
-  TonePitch _pitch = TonePitch.medium;
+  final Map<Instrument, TonePitch> _pitch = {};
 
-  TonePitch get pitch => _pitch;
+  /// Each instrument keeps its own choice.
+  TonePitch pitchOf(Instrument instrument) =>
+      _pitch[instrument] ?? TonePitch.usualFor(instrument);
 
-  Future<void> setPitch(TonePitch value) async {
-    if (value == _pitch) return;
-    _pitch = value;
+  Future<void> setPitch(Instrument instrument, TonePitch value) async {
+    if (value == pitchOf(instrument)) return;
+    _pitch[instrument] = value;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_pitchKey, value.name);
+    await prefs.setString(_pitchKey(instrument), value.name);
   }
 
-  /// [notes] moved to the chosen pitch.
-  List<PluckedNote> atChosenPitch(List<PluckedNote> notes) => [
+  /// [notes] moved to the chosen pitch of [instrument].
+  List<PluckedNote> atChosenPitch(
+    List<PluckedNote> notes,
+    Instrument instrument,
+  ) =>
+      [
         for (final n in notes)
-          PluckedNote(n.midi + _pitch.semitones, n.startSeconds,
+          PluckedNote(n.midi + pitchOf(instrument).semitonesFor(instrument),
+              n.startSeconds,
               ringSeconds: n.ringSeconds),
       ];
 
@@ -177,8 +203,10 @@ class EarProgressStore extends ChangeNotifier {
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _pitch = TonePitch.values.asNameMap()[prefs.getString(_pitchKey)] ??
-          TonePitch.medium;
+      for (final i in Instrument.values) {
+        final saved = TonePitch.values.asNameMap()[prefs.getString(_pitchKey(i))];
+        if (TonePitch.choicesFor(i).contains(saved)) _pitch[i] = saved!;
+      }
       final raw = prefs.getString(_key);
       if (raw != null) _best = Map<String, int>.from(jsonDecode(raw) as Map);
     } catch (_) {

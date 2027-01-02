@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/ear_training.dart';
+import '../core/instrument.dart';
 import '../core/pluck_synth.dart';
 import '../l10n/app_strings.dart';
 import '../services/tone_player.dart';
@@ -14,6 +15,7 @@ mixin EarPlayback<T extends StatefulWidget> on State<T>
     implements WidgetsBindingObserver {
   TonePlayer get tonePlayer;
   EarProgressStore get earStore;
+  Instrument get instrument;
 
   int? livePitchClass;
   int pluckCount = 0;
@@ -32,7 +34,10 @@ mixin EarPlayback<T extends StatefulWidget> on State<T>
     });
     var audible = false;
     try {
-      audible = await tonePlayer.play(earStore.atChosenPitch(notes));
+      audible = await tonePlayer.play(
+        earStore.atChosenPitch(notes, instrument),
+        instrument,
+      );
     } catch (e) {
       debugPrint('Playback failed: $e');
     }
@@ -155,17 +160,19 @@ class EarPage extends StatelessWidget {
   }
 }
 
-/// Low / Medium / High choice for every tone the app plays.
+/// How high the tones of [instrument] are played.
 class TonePitchPicker extends StatelessWidget {
   const TonePitchPicker({
     super.key,
     required this.strings,
     required this.store,
+    required this.instrument,
     required this.onChanged,
   });
 
   final AppStrings strings;
   final EarProgressStore store;
+  final Instrument instrument;
 
   /// Called after a change, to play something at the new pitch.
   final VoidCallback onChanged;
@@ -182,22 +189,22 @@ class TonePitchPicker extends StatelessWidget {
             style: KignitTheme.mono(fontSize: 12, color: c.mute),
           ),
           const SizedBox(width: 12),
-          for (final p in TonePitch.values)
+          for (final p in TonePitch.choicesFor(instrument))
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Semantics(
                   button: true,
-                  selected: p == store.pitch,
+                  selected: p == store.pitchOf(instrument),
                   child: Material(
-                    color: p == store.pitch ? c.acc : c.chip,
+                    color: p == store.pitchOf(instrument) ? c.acc : c.chip,
                     shape: StadiumBorder(
                       side: BorderSide(color: c.chipBorder),
                     ),
                     child: InkWell(
                       customBorder: const StadiumBorder(),
                       onTap: () {
-                        store.setPitch(p);
+                        store.setPitch(instrument, p);
                         onChanged();
                       },
                       child: Container(
@@ -211,7 +218,7 @@ class TonePitchPicker extends StatelessWidget {
                             style: KignitTheme.display(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: p == store.pitch ? c.onAcc : c.ink,
+                              color: p == store.pitchOf(instrument) ? c.onAcc : c.ink,
                             ),
                           ),
                         ),

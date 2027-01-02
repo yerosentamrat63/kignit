@@ -14,6 +14,7 @@ class ReferenceScreen extends StatefulWidget {
     required this.onOpenLanguage,
     this.onOpenEarTraining,
     this.globeKey,
+    this.instrumentSwitch,
     this.tonicKey,
     this.scaleCardKey,
   });
@@ -22,6 +23,7 @@ class ReferenceScreen extends StatefulWidget {
   final VoidCallback onOpenLanguage;
   final VoidCallback? onOpenEarTraining;
   final Key? globeKey;
+  final Widget? instrumentSwitch;
   final Key? tonicKey;
   final Key? scaleCardKey;
 
@@ -56,6 +58,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
           globeKey: widget.globeKey,
+          instrumentSwitch: widget.instrumentSwitch,
         ),
         const SizedBox(height: 22),
         if (widget.onOpenEarTraining != null) ...[
