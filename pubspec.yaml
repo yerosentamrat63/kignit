@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.13.7
@@ -35,6 +35,7 @@ dependencies:
   shared_preferences: ^2.5.6
   firebase_core: ^4.4.0
   firebase_analytics: ^12.1.0
+  flutter_litert: ^4.5.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -60,6 +61,8 @@ flutter:
   assets:
     - assets/data/begena_hymns.json
     - assets/audio/kirar/
+    - assets/models/begena_nmp.tflite
+    - assets/sounds/begena_plucks.wav
 
   fonts:
     - family: BricolageGrotesque

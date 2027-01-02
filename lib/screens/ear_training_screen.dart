@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/ear_training.dart';
+import '../core/instrument.dart';
 import '../core/pitch.dart';
 import '../core/pluck_synth.dart';
 import '../l10n/app_strings.dart';
@@ -24,16 +25,24 @@ class EarTrainingScreen extends StatelessWidget {
     required this.strings,
     required this.progress,
     required this.player,
+    required this.instrument,
   });
 
   final AppStrings strings;
   final EarProgressStore progress;
   final TonePlayer player;
+  final Instrument instrument;
 
+  /// Plays the home tone at the chosen pitch, with the chosen instrument.
   void _playHome() => unawaited(
         player
-            .play(progress.atChosenPitch(
-                [PluckedNote(homeMidi(progress.home).toDouble(), 0)]))
+            .play(
+              progress.voiced(
+                [PluckedNote(homeMidi(progress.home).toDouble(), 0)],
+                instrument,
+              ),
+              instrument,
+            )
             .catchError((Object _) => false),
       );
 
@@ -93,6 +102,7 @@ class EarTrainingScreen extends StatelessWidget {
                     strings: s,
                     progress: progress,
                     player: player,
+                    instrument: instrument,
                   ),
                 ),
               ),
@@ -107,6 +117,14 @@ class EarTrainingScreen extends StatelessWidget {
       builder: (context, _) => EarPage(
         title: s.earTitle,
         backLabel: s.backLabel,
+        trailing: Text(
+          s.instrumentName(instrument),
+          style: KignitTheme.mono(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: c.mute,
+          ),
+        ),
         children: [
           Text(
             s.earLead,
@@ -119,16 +137,22 @@ class EarTrainingScreen extends StatelessWidget {
             onPressed: () =>
                 _push(
               context,
-              EarExploreScreen(strings: s, progress: progress, player: player),
+              EarExploreScreen(
+                strings: s,
+                progress: progress,
+                player: player,
+                instrument: instrument,
+              ),
             ),
           ),
           const SizedBox(height: 14),
           TonePitchPicker(
             strings: s,
             store: progress,
+            instrument: instrument,
             onChanged: _playHome,
           ),
-          section(s.earToneSection, s.earToneSectionBody),
+          section('1. ${s.earToneSection}', s.earToneSectionBody(progress.home)),
           HomeTonePicker(
             strings: s,
             store: progress,
@@ -136,12 +160,15 @@ class EarTrainingScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           lessons(LessonKind.tone),
-          section(s.earKignitSection, s.earKignitSectionBody),
+          section('2. ${s.earKignitSection}', s.earKignitSectionBody),
           lessons(LessonKind.kignit),
           const SizedBox(height: 20),
           Text(
-            s.earSoundCredit,
-            style: KignitTheme.mono(fontSize: 11, color: context.kignit.mute),
+            switch (instrument) {
+              Instrument.kirar => s.earSoundCredit,
+              Instrument.begena => s.begenaSoundCredit,
+            },
+            style: KignitTheme.mono(fontSize: 11, color: c.mute, height: 1.5),
           ),
         ],
       ),
@@ -221,11 +248,13 @@ class EarExploreScreen extends StatefulWidget {
     required this.strings,
     required this.progress,
     required this.player,
+    required this.instrument,
   });
 
   final AppStrings strings;
   final EarProgressStore progress;
   final TonePlayer player;
+  final Instrument instrument;
 
   @override
   State<EarExploreScreen> createState() => _EarExploreScreenState();
@@ -243,6 +272,9 @@ class _EarExploreScreenState extends State<EarExploreScreen>
 
   @override
   EarProgressStore get earStore => widget.progress;
+
+  @override
+  Instrument get instrument => widget.instrument;
 
   @override
   void initState() {
@@ -366,6 +398,7 @@ class _EarExploreScreenState extends State<EarExploreScreen>
         TonePitchPicker(
           strings: s,
           store: widget.progress,
+          instrument: widget.instrument,
           onChanged: () =>
               playNotes(playSteps(_kignit, kScaleUpDown, _tonicMidi)),
         ),
@@ -475,6 +508,7 @@ class EarQuizScreen extends StatefulWidget {
     required this.strings,
     required this.progress,
     required this.player,
+    required this.instrument,
     this.random,
   });
 
@@ -482,6 +516,7 @@ class EarQuizScreen extends StatefulWidget {
   final AppStrings strings;
   final EarProgressStore progress;
   final TonePlayer player;
+  final Instrument instrument;
   final math.Random? random;
 
   @override
@@ -510,6 +545,9 @@ class _EarQuizScreenState extends State<EarQuizScreen>
 
   @override
   EarProgressStore get earStore => widget.progress;
+
+  @override
+  Instrument get instrument => widget.instrument;
 
   @override
   void initState() {
@@ -614,7 +652,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
     final perRow = _isTone ? count : 2;
 
     return EarPage(
-      title: s.earLessonTitle(widget.lesson),
+      title: s.earQuizTitle(widget.lesson),
       backLabel: s.backLabel,
       trailing: Text(
         '${_index + 1}/${_questions.length}',
@@ -713,6 +751,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
         TonePitchPicker(
           strings: s,
           store: widget.progress,
+          instrument: widget.instrument,
           onChanged: () => _playOption(
               answered ? _heard ?? _question.answer : _question.answer),
         ),
@@ -724,7 +763,7 @@ class _EarQuizScreenState extends State<EarQuizScreen>
     final c = context.kignit;
     final s = widget.strings;
     return EarPage(
-      title: s.earLessonTitle(widget.lesson),
+      title: s.earQuizTitle(widget.lesson),
       backLabel: s.backLabel,
       footer: Row(
         children: [

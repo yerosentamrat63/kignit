@@ -61,6 +61,7 @@ class DetectorScreen extends StatefulWidget {
     this.onOpenEarTraining,
     this.isTabActive = true,
     this.globeKey,
+    this.instrumentSwitch,
     this.ringKey,
     this.actionsKey,
   });
@@ -74,6 +75,7 @@ class DetectorScreen extends StatefulWidget {
   final VoidCallback? onOpenEarTraining;
   final bool isTabActive;
   final Key? globeKey;
+  final Widget? instrumentSwitch;
   final Key? ringKey;
   final Key? actionsKey;
 
@@ -451,6 +453,7 @@ class _DetectorScreenState extends State<DetectorScreen> {
           onLanguageTap: widget.onOpenLanguage,
           langSemanticLabel: s.langLabel,
           globeKey: widget.globeKey,
+          instrumentSwitch: widget.instrumentSwitch,
         ),
         const SizedBox(height: 12),
 

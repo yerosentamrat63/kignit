@@ -1,0 +1,55 @@
+{
+ "about": "tool/parse_begena_pdfs.py labels a hymn selamta when its book states no tuning. These are corrections for notated hymns.",
+ "fixes": {
+  "h234": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  },
+  "h253": {
+   "kignit": "tizita",
+   "why": "no tuning stated in any book; its recording matches tizita, not selamta"
+  },
+  "h267": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  },
+  "h293": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  },
+  "h299": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  },
+  "h305": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  },
+  "h306": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  },
+  "h308": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  },
+  "h309": {
+   "kignit": "tizita",
+   "why": "no tuning stated in the book used; another of the four books says tizita"
+  }
+ },
+ "still_unknown": [
+  "h191",
+  "h259",
+  "h261",
+  "h294",
+  "h304",
+  "h307",
+  "h310",
+  "h317",
+  "h327",
+  "h328",
+  "h333",
+  "h334"
+ ]
+}

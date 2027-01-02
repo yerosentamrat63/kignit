@@ -1,0 +1,13 @@
+{
+ "data": "data_synth_v2",
+ "out": "runs/F_v2",
+ "init": "pretrained",
+ "steps": 6000,
+ "steps_per_epoch": 250,
+ "batch": 16,
+ "lr": 0.001,
+ "positive_onset_weight": 0.5,
+ "unweighted_onset": false,
+ "seed": 2,
+ "train_seconds": 2704.44206738472
+}

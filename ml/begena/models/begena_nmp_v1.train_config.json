@@ -1,0 +1,13 @@
+{
+ "data": "data_synth",
+ "out": "runs/E_pre_lr1e3",
+ "init": "pretrained",
+ "steps": 6000,
+ "steps_per_epoch": 250,
+ "batch": 16,
+ "lr": 0.001,
+ "positive_onset_weight": 0.5,
+ "unweighted_onset": false,
+ "seed": 2,
+ "train_seconds": 2764.694049358368
+}

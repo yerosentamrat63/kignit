@@ -1,12 +1,15 @@
 import 'package:flutter/services.dart';
 
+import '../core/begena_plucks.dart';
+import '../core/instrument.dart';
 import '../core/kirar_sampler.dart';
 import '../core/pluck_synth.dart';
 
 abstract class TonePlayer {
-  /// Starts playback, replacing anything already playing.
+  /// Plays [notes] with the sound of [instrument], replacing anything already
+  /// playing.
   /// Returns false when the phone's media volume is off.
-  Future<bool> play(List<PluckedNote> notes);
+  Future<bool> play(List<PluckedNote> notes, Instrument instrument);
   Future<void> stop();
 }
 
@@ -22,11 +25,21 @@ Future<List<KirarSample>> loadKirarSamples() async => [
 class PlatformTonePlayer implements TonePlayer {
   static const _channel = MethodChannel('com.kignit.app/tone_player');
 
-  List<KirarSample>? _samples;
+  List<KirarSample>? _kirar;
+  BegenaPlucks? _begena;
 
+  /// Kirar plays the recorded kirar strings, Begena the recorded begena plucks.
   @override
-  Future<bool> play(List<PluckedNote> notes) async {
-    final pcm = renderKirar(notes, _samples ??= await loadKirarSamples());
+  Future<bool> play(List<PluckedNote> notes, Instrument instrument) async {
+    final pcm = switch (instrument) {
+      Instrument.kirar =>
+        renderKirar(notes, _kirar ??= await loadKirarSamples()),
+      Instrument.begena => renderPlucks(
+          notes,
+          begena: _begena ??=
+              BegenaPlucks.fromWav(await rootBundle.load(kBegenaPlucksAsset)),
+        ),
+    };
     final audible = await _channel.invokeMethod<bool>('play', {
       'pcm': pcm.buffer.asUint8List(),
       'sampleRate': kSynthSampleRate,

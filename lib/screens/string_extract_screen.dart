@@ -8,6 +8,7 @@ import '../core/begena_string_extractor.dart';
 import '../core/pitch.dart';
 import '../l10n/app_strings.dart';
 import '../services/audio_input_service.dart';
+import '../services/begena_note_model.dart';
 import '../theme/kignit_theme.dart';
 import '../widgets/kignit_dialogs.dart';
 import '../widgets/kignit_notice.dart';
@@ -46,6 +47,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
   String? _error;
 
   StringExtractionResult? _result;
+  late final Future<BegenaNoteFinder?> _noteFinder = loadBegenaNoteFinder();
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _StringExtractScreenState extends State<StringExtractScreen> {
         sampleRate: widget.audio.sampleRate,
         knownMatch: widget.knownMatch,
         ordering: _ordering,
+        findNotes: await _noteFinder,
         onProgress: (stage, pct) {
           if (!mounted || _cancelled) return;
           setState(() {

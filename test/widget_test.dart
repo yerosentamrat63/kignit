@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kignit/core/begena_library.dart';
 import 'package:kignit/core/history_store.dart';
+import 'package:kignit/core/instrument.dart';
 import 'package:kignit/core/settings_store.dart';
 import 'package:kignit/main.dart';
 import 'package:kignit/services/audio_input_service.dart';
@@ -376,6 +377,51 @@ void main() {
     expect(find.text('Detected Kignit'), findsOneWidget);
   });
 
+  testWidgets('Kirar hides the library and string extraction, and is remembered',
+      (tester) async {
+    final ctx = await pumpApp(tester);
+    expect(ctx.settings.instrument, Instrument.begena);
+    expect(find.bySemanticsLabel('Library'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('instrument-kirar')).first);
+    await tester.pumpAndSettle();
+    expect(ctx.settings.instrument, Instrument.kirar);
+    expect(find.bySemanticsLabel('Library'), findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getString('kignit-instrument'),
+      'kirar',
+    );
+
+    // Every other tab still opens, and each one has the switch.
+    for (final tab in ['Scales', 'Tuner', 'History', 'Detector']) {
+      await tester.tap(find.bySemanticsLabel(tab));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('instrument-begena')), findsOneWidget);
+    }
+
+    // A finished upload offers the strings on begena only.
+    const sr = 4000;
+    const freqs = [261.63, 293.66, 329.63, 392.00, 440.00];
+    final samples = Float32List(sr * 5);
+    for (var i = 0; i < samples.length; i++) {
+      samples[i] = math.sin(2 * math.pi * freqs[(i ~/ sr) % 5] * i / sr);
+    }
+    ctx.audio.nextFile = DecodedAudioFile(
+      fileName: 'sample.mp3',
+      samples: samples,
+      sampleRate: sr,
+      durationSeconds: 5.0,
+    );
+    await tester.tap(find.text('Upload Audio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Extract Begena Strings'), findsNothing);
+    await ctx.settings.setInstrument(Instrument.begena);
+    await tester.pumpAndSettle();
+    await scrollDownTo(tester, find.text('Extract Begena Strings'));
+    expect(find.text('Extract Begena Strings'), findsOneWidget);
+    expect(find.bySemanticsLabel('Library'), findsOneWidget);
+  });
+
   testWidgets('First-launch Onboarding and per-tab Coach Marks flow',
       (tester) async {
     final ctx = await pumpApp(tester, skipGuides: false);
@@ -413,29 +459,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(ctx.settings.onboardingSeen, isTrue);
 
-    // Detector Coach Marks (4 steps)
-    expect(find.text('1 / 4'), findsOneWidget);
+    // Detector Coach Marks (5 steps)
+    expect(find.text('1 / 5'), findsOneWidget);
     expect(find.text('See the scale'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
-    expect(find.text('2 / 4'), findsOneWidget);
+    expect(find.text('2 / 5'), findsOneWidget);
     expect(find.text('Detect a mezmur'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
-    expect(find.text('3 / 4'), findsOneWidget);
+    expect(find.text('3 / 5'), findsOneWidget);
     expect(find.text('Everything in reach'), findsOneWidget);
     expect(find.text('Browse every kignit by tonic'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
-    expect(find.text('4 / 4'), findsOneWidget);
+    expect(find.text('4 / 5'), findsOneWidget);
+    expect(find.text('Pick your instrument'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('5 / 5'), findsOneWidget);
     expect(find.text('Switch language'), findsOneWidget);
     await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
     expect(ctx.settings.isCoachSeen('detector'), isTrue);
-    expect(find.text('4 / 4'), findsNothing);
+    expect(find.text('5 / 5'), findsNothing);
 
     // Scales Coach Marks (2 tab-specific steps only)
     await tester.tap(find.bySemanticsLabel('Scales'));

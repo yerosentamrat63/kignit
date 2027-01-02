@@ -49,3 +49,15 @@ app.*.map.json
 
 # Source Begena PDF books (parsed into assets/data/begena_hymns.json)
 /Mezmurs/
+
+# Begena ML: generated audio, runs, downloads and cookies
+/ml/begena/data_synth*/
+/ml/begena/runs/
+/ml/begena/yt_search/
+/ml/begena/real_audio/
+/ml/begena/data_real*/
+/ml/begena/.venv/
+cookies.txt
+__pycache__/
+/ml/begena/dart_bench/.dart_tool/
+/ml/begena/dart_bench/pubspec.lock

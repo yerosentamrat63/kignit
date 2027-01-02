@@ -1,0 +1,17 @@
+# Python 3.11 (tensorflow 2.15 is the newest version basic-pitch 0.4.0 allows)
+tensorflow-cpu==2.15.0
+basic-pitch==0.4.0
+numpy<2
+setuptools<70
+numba
+scipy
+soundfile
+librosa
+mir_eval
+pretty_midi
+resampy<0.4.3
+scikit-learn
+pedalboard
+matplotlib
+yt-dlp[default]
+imageio-ffmpeg

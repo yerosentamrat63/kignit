@@ -1,11 +1,21 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'audio_preprocessor.dart';
 import 'begena_library.dart';
+import 'begena_note_decoder.dart';
 import 'pitch.dart';
+
+/// Finds the plucked notes in mono audio at [kModelSampleRate].
+///
+/// Runs in a background isolate, so it may only capture sendable values.
+typedef BegenaNoteFinder = List<BegenaNote> Function(
+  Float32List samples,
+  void Function(int pct) onProgress,
+);
 
 /// Begena string numbering convention.
 enum BegenaStringOrdering {
@@ -57,6 +67,7 @@ class StringExtractionResult {
     required this.overallConfidence,
     required this.durationSeconds,
     this.ordering = BegenaStringOrdering.traditionalBegena,
+    this.usedModel = false,
   });
 
   final BegenaTuning tuning;
@@ -71,6 +82,12 @@ class StringExtractionResult {
   final int overallConfidence;
   final double durationSeconds;
   final BegenaStringOrdering ordering;
+
+  /// True when the note model found the plucks, false for the signal-processing
+  /// fallback.
+  final bool usedModel;
+
+  bool get hasLowConfidenceLines => lines.any((l) => l.isUncertain);
 
   /// The same result with the strings renumbered. Nothing is analysed again.
   StringExtractionResult withOrdering(BegenaStringOrdering next) {
@@ -111,9 +128,9 @@ class StringExtractionResult {
       overallConfidence: overallConfidence,
       durationSeconds: durationSeconds,
       ordering: next,
+      usedModel: usedModel,
     );
   }
-
 
   BegenaSong toBegenaSong({
     required String title,
@@ -655,11 +672,16 @@ List<List<bool>> _timelineGrid(
 ///
 /// [knownMatch] is the detector's guess. It is only a hint: the detector also
 /// hears the singer, and it does not know which string is the lowest.
+///
+/// With [findNotes] (the note model) the model finds the plucks in place of
+/// step 2 and the pluck splitting of step 3; step 1 still names the tuning and
+/// home note. Step 2 runs as the fallback when the model fails or finds nothing.
 StringExtractionResult extractBegenaStringsSync({
   required Float32List samples,
   required int sampleRate,
   KignitMatch? knownMatch,
   BegenaStringOrdering ordering = BegenaStringOrdering.traditionalBegena,
+  BegenaNoteFinder? findNotes,
   void Function(String stage, int pct)? onProgress,
 }) {
   onProgress?.call('separating', 12);
@@ -717,6 +739,52 @@ StringExtractionResult extractBegenaStringsSync({
   final fit = _findTuning(spec, loud, combs, knownMatch);
   onProgress?.call('detecting', 65);
 
+  // Name the home note after the whole tuning, not one string that may be off.
+  var home = 0.0;
+  for (var s = 0; s < 5; s++) {
+    home += (_gridMidi(fit.grid[s]) - fit.tuning.intervals[s]) / 5;
+  }
+  final homePitchClass = home.round() % 12;
+  final tuningConfidence = (fit.score * 100 - 5).round().clamp(0, 95);
+
+  final modelNotes = findNotes == null
+      ? null
+      : _tryNoteFinder(
+          findNotes,
+          samples,
+          sampleRate,
+          (pct) => onProgress?.call('detecting', 65 + (pct * 23) ~/ 100),
+        );
+  if (modelNotes != null) {
+    onProgress?.call('building', 92);
+    final plucks = _plucksFromNotes(
+      modelNotes,
+      fit,
+      homePitchClass,
+      ordering,
+    );
+    final noteConfidence = (plucks
+                .map((p) => p.confidence)
+                .reduce((a, b) => a + b) /
+            plucks.length *
+            100)
+        .round();
+    final result = StringExtractionResult(
+      tuning: fit.tuning,
+      homePitchClass: homePitchClass,
+      plucks: plucks,
+      lines: _groupPlucksIntoLines(plucks),
+      timelineGrid: _timelineGrid(plucks, durationSeconds),
+      // Only as sure as the weaker of the tuning and the plucks.
+      overallConfidence: math.min(tuningConfidence, noteConfidence),
+      durationSeconds: durationSeconds,
+      ordering: ordering,
+      usedModel: true,
+    );
+    onProgress?.call('building', 100);
+    return result;
+  }
+
   final notes = _followStrings(
     spec,
     attackSpec,
@@ -727,13 +795,6 @@ StringExtractionResult extractBegenaStringsSync({
   );
 
   onProgress?.call('building', 92);
-  // Name the home note after the whole tuning, not one string that may be off.
-  var home = 0.0;
-  for (var s = 0; s < 5; s++) {
-    home += (_gridMidi(fit.grid[s]) - fit.tuning.intervals[s]) / 5;
-  }
-  final homePitchClass = home.round() % 12;
-
   final plucks = [
     for (final n in notes)
       ExtractedStringPluck(
@@ -751,13 +812,63 @@ StringExtractionResult extractBegenaStringsSync({
     plucks: plucks,
     lines: _groupPlucksIntoLines(plucks),
     timelineGrid: _timelineGrid(plucks, durationSeconds),
-    overallConfidence:
-        plucks.isEmpty ? 0 : (fit.score * 100 - 5).round().clamp(0, 95),
+    overallConfidence: plucks.isEmpty ? 0 : tuningConfidence,
     durationSeconds: durationSeconds,
     ordering: ordering,
   );
   onProgress?.call('building', 100);
   return result;
+}
+
+/// Plucks found by the note model, or null when it fails or finds nothing.
+List<BegenaNote>? _tryNoteFinder(
+  BegenaNoteFinder findNotes,
+  Float32List samples,
+  int sampleRate,
+  void Function(int pct) onProgress,
+) {
+  try {
+    final audio = sampleRate == kModelSampleRate
+        ? samples
+        : Float32List.fromList(
+            resampleLinearWithAntiAlias(samples, sampleRate, kModelSampleRate),
+          );
+    final notes = findNotes(audio, onProgress);
+    return notes.isEmpty ? null : notes;
+  } catch (e, st) {
+    developer.log(
+      'Begena note model failed, using the fallback extractor',
+      name: 'kignit',
+      error: e,
+      stackTrace: st,
+    );
+    return null;
+  }
+}
+
+/// Puts each of the model's notes on the nearest string of the tuning that
+/// [_findTuning] heard, ignoring octaves (the model sometimes hears a string an
+/// octave off).
+List<ExtractedStringPluck> _plucksFromNotes(
+  List<BegenaNote> notes,
+  _TuningFit fit,
+  int homePitchClass,
+  BegenaStringOrdering ordering,
+) {
+  final intervals = fit.tuning.intervals;
+  return [
+    for (final n in notes)
+      () {
+        final string = nearestScaleDegree(n.midi, homePitchClass, intervals);
+        return ExtractedStringPluck(
+          timeSeconds: n.onset,
+          freq: _midiToHz(_gridMidi(fit.grid[string])),
+          pitchClass: (homePitchClass + intervals[string]) % 12,
+          stringNumber: _mapDegreeIndexToString(string, ordering),
+          confidence: begenaNoteConfidence(n.amplitude),
+        );
+      }(),
+  ];
 }
 
 class _ExtractIsolateRequest {
@@ -767,6 +878,7 @@ class _ExtractIsolateRequest {
     required this.sampleRate,
     required this.knownMatchJson,
     required this.orderingIndex,
+    required this.findNotes,
   });
 
   final SendPort sendPort;
@@ -774,6 +886,7 @@ class _ExtractIsolateRequest {
   final int sampleRate;
   final Map<String, dynamic>? knownMatchJson;
   final int orderingIndex;
+  final BegenaNoteFinder? findNotes;
 }
 
 void _extractIsolateEntry(_ExtractIsolateRequest req) {
@@ -790,6 +903,7 @@ void _extractIsolateEntry(_ExtractIsolateRequest req) {
     sampleRate: req.sampleRate,
     knownMatch: knownMatch,
     ordering: ordering,
+    findNotes: req.findNotes,
     onProgress: (stage, pct) => req.sendPort.send({'stage': stage, 'pct': pct}),
   );
 
@@ -800,6 +914,7 @@ void _extractIsolateEntry(_ExtractIsolateRequest req) {
     'overallConfidence': result.overallConfidence,
     'durationSeconds': result.durationSeconds,
     'orderingIndex': result.ordering.index,
+    'usedModel': result.usedModel,
     'timelineGrid': result.timelineGrid,
     'plucks': result.plucks
         .map(
@@ -826,11 +941,14 @@ void _extractIsolateEntry(_ExtractIsolateRequest req) {
 
 /// Runs Begena String Number extraction in a background Isolate, streaming
 /// stage/progress updates (`separating`, `detecting`, `building`).
+///
+/// With [findNotes] the note model finds the plucks; see [extractBegenaStringsSync].
 Future<StringExtractionResult> extractBegenaStringsInIsolate({
   required Float32List samples,
   required int sampleRate,
   KignitMatch? knownMatch,
   BegenaStringOrdering ordering = BegenaStringOrdering.traditionalBegena,
+  BegenaNoteFinder? findNotes,
   required void Function(String stage, int pct) onProgress,
 }) async {
   final receivePort = ReceivePort();
@@ -886,6 +1004,7 @@ Future<StringExtractionResult> extractBegenaStringsInIsolate({
               durationSeconds: (msg['durationSeconds'] as num).toDouble(),
               ordering: BegenaStringOrdering.values[
                   (msg['orderingIndex'] as num? ?? 0).toInt().clamp(0, 1)],
+              usedModel: msg['usedModel'] == true,
             ),
           );
         }
@@ -907,6 +1026,7 @@ Future<StringExtractionResult> extractBegenaStringsInIsolate({
       sampleRate: sampleRate,
       knownMatchJson: knownMatch?.toJson(),
       orderingIndex: ordering.index,
+      findNotes: findNotes,
     ),
     onError: errorPort.sendPort,
     errorsAreFatal: true,
